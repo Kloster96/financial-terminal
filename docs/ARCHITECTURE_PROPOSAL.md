@@ -1,0 +1,981 @@
+# FINANCIAL TERMINAL — Propuesta de arquitectura (respuesta a §18)
+
+> Estado: PROPUESTA para revisión. No hay código escrito todavía.
+> Fuente: `FINANCIAL_TERMINAL_WEB_SPEC.md`. Las decisiones no especificadas se marcan con **[DECISIÓN]** y las contradicciones o huecos con **[HUECO-n]** (ver §6).
+
+---
+
+## 1. Arquitectura propuesta
+
+### 1.1 Vista general
+
+```
+┌──────────────────────────── Navegador (PC / celular / PWA) ────────────────────────────┐
+│                                                                                       │
+│  UI (React + Tailwind + Framer Motion)          ← features/* (pantallas por dominio)   │
+│        │                                                                              │
+│  Application (hooks de caso de uso)             ← useCreditPending, useTransfer, ...   │
+│        │                 │                                                            │
+│  Finance Core (TS puro)  │  Ports (interfaces de repositorio)                         │
+│  Money, Rate, interés,   │        │                                                   │
+│  metas, patrimonio,      │  Adapters ──► Dexie (réplica local + outbox)               │
+│  proyecciones            │           └─► Supabase (RPC + lecturas)                    │
+│                          │                                                            │
+│  Sync Engine: outbox → RPC (idempotente por op_id) → pull incremental → Dexie          │
+│  Service Worker (Workbox): app shell, assets, instalación                             │
+└───────────────────────────────────────────┬───────────────────────────────────────────┘
+                                            │ HTTPS (JWT de Supabase Auth)
+┌───────────────────────────────────────────▼───────────────────────────────────────────┐
+│ Supabase                                                                              │
+│  Auth (email+password / magic link, TOTP)                                             │
+│  PostgreSQL: tablas con RLS · libro mayor de doble entrada · RPC SECURITY DEFINER      │
+│  pg_cron: cierre mensual, vencimientos de plazos fijos (funciones internas)           │
+└───────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 1.2 Decisiones clave
+
+| # | Decisión | Por qué |
+|---|----------|---------|
+| A1 | **Libro mayor de doble entrada** (`transactions` + `transaction_lines`, suma por moneda = 0, verificada por constraint trigger diferido). **[DECISIÓN]** | Hace que "una transferencia no cambia el patrimonio" y "acreditar un pendiente no cambia el patrimonio" sean garantías **estructurales**, no reglas que hay que acordarse de programar. Patrimonio = suma de saldos de cuentas de activo. Los saldos se derivan siempre de las líneas (§9 del spec). |
+| A2 | Todo lo que guarda valor es una **cuenta del mayor**: efectivo/bancos/billeteras (`cash`), cada inversión (`investment`), y dos cuentas de sistema por moneda para pendientes (`receivable`: intereses / devoluciones). Las contrapartidas externas son cuentas nominales (`income`, `expense`, `equity`). | Un activo se cuenta una única vez porque vive en una sola cuenta. Elimina la ambigüedad `assets` vs `investments` del spec. |
+| A3 | **Escrituras solo vía RPC** (`SECURITY DEFINER`, `search_path = ''`, valida `auth.uid()`, recibe `p_op_id uuid`). Las tablas del mayor no tienen políticas de INSERT/UPDATE/DELETE. | Atomicidad (§1) + inmutabilidad (§9) + idempotencia offline (§1, CASO 6). |
+| A4 | **Idempotencia**: el cliente genera el `op_id` (UUID v4/v7). Cada RPC registra el `op_id` en `sync_operations`; si ya existe, devuelve el resultado guardado sin reaplicar. | Reenviar la outbox N veces produce un solo efecto (CASO 6). |
+| A5 | **Local-first con réplica en Dexie**. Lecturas de UI desde Dexie (`useLiveQuery`), escrituras a la outbox. TanStack Query se usa para lo que es puramente servidor (cotizaciones externas futuras, exportaciones grandes, estado de sync) y para envolver las mutaciones RPC con reintentos. **[DECISIÓN]** — ver [HUECO-19]. | Una sola fuente de lectura evita dos cachés desincronizadas. |
+| A6 | Estado mostrado = **estado confirmado del servidor + operaciones pendientes de la outbox aplicadas por el Finance Core**, con marca visual "pendiente de sincronizar". | §1: el patrimonio offline debe indicar que está pendiente. |
+| A7 | **Finance Core en TS puro** (solo depende de `decimal.js`). Las reglas de posteo (qué líneas genera cada operación) existen en TS (para el estado optimista offline) y en PL/pgSQL (autoridad). Se testean **con los mismos fixtures** en Vitest y en integración contra Supabase local. | Doble implementación es el precio del offline; la paridad se garantiza con tests compartidos, no con fe. |
+| A8 | Importes fiat en `BIGINT` unidades menores + `currency`. Cantidades de activos (acciones, cuotapartes, cripto) en `NUMERIC(38,18)` aparte (`quantity_delta`). Precios y tasas en `NUMERIC`. | [HUECO-5]: cripto no entra en "centavos". |
+| A9 | Valuación de mercado mediante **asientos de revaluación** (inversión ↔ `equity:revaluation`) al cargar un precio nuevo. | Mantiene "saldos derivados de movimientos" aun con precios que fluctúan, y permite reconstruir el patrimonio a cualquier fecha. |
+| A10 | Fechas contables como `date` local (`booked_on`) calculada en la zona horaria del usuario; timestamps técnicos en `timestamptz`. | Cierre mensual correcto según zona horaria (§5). |
+| A11 | Router: **TanStack Router**. **[DECISIÓN]** | Search params tipados: los filtros de Movimientos/Inversiones viven en la URL (marcadores, botón atrás, §11). |
+| A12 | Gráficos: **Recharts** para todo. **[DECISIÓN]** | Un solo lenguaje visual y un solo bundle; el volumen de puntos (mensual/diario de un usuario) no justifica Lightweight Charts. |
+| A13 | **FK compuestas `(id, user_id)`** entre tablas del usuario. | Aunque una RPC tuviera un bug, la base impide enlazar una fila de un usuario con la de otro. Defensa en profundidad sobre RLS. |
+
+### 1.3 Reglas contables de cada operación (núcleo del motor)
+
+Convención: importe positivo = aumenta el activo. Patrimonio = Σ cuentas `cash` + `investment` + `receivable`.
+
+| Operación | Líneas | Efecto en patrimonio |
+|-----------|--------|----------------------|
+| Ingreso | cash +X / income −X | +X |
+| Egreso | cash −X / expense +X | −X |
+| Transferencia propia | cashA −X / cashB +X | 0 (CASO 4) |
+| Compra de inversión | cash −X / investment +X (+quantity) | 0 |
+| Venta de inversión | investment −costo, cash +precio, revaluation ±dif | según precio |
+| Constitución plazo fijo | cash −P / investment(PF) +P | 0 |
+| Vencimiento PF (acreditado) | investment −P, cash +P+I, income:interest −I | +I |
+| Vencimiento PF (interés aún no acreditado) | investment −P, cash +P, receivable:interest +I, income −I | +I |
+| Renovación capital+interés | investment(PF viejo) −P, investment(PF nuevo) +P+I, income −I | +I |
+| Interés pendiente (reconocimiento) | receivable:interest +I / income −I | +I |
+| Préstamo otorgado | cash −L / receivable:loan +L | 0 |
+| Acreditar pendiente | receivable −X / cash +X | 0 (CASO 3) |
+| Revaluación | investment ±d / equity:revaluation ∓d | ±d |
+| Cambio de moneda | cashARS −A, fx_conv(ARS) +A, fx_conv(USD) −U, cashUSD +U | 0 a la cotización usada |
+| Saldo inicial | cash +X / equity:opening −X | +X |
+| Corrección | reversión exacta (líneas negadas) + transacción nueva | neto de la corrección |
+
+**[DECISIÓN] [HUECO-4]**: el interés **estimado** de un plazo fijo vigente se muestra en su tarjeta pero **no** suma al patrimonio hasta el vencimiento (o hasta que el usuario lo reconoce como pendiente). Es la regla conservadora que evita el doble conteo.
+
+---
+
+## 2. Estructura de carpetas
+
+Screaming architecture: la raíz grita el dominio, no el framework.
+
+```
+financial-terminal/
+├── src/
+│   ├── app/                      # Composición: router, providers, layouts, error boundaries
+│   │   ├── router.tsx
+│   │   ├── providers.tsx
+│   │   └── layouts/
+│   │       ├── DesktopShell.tsx  # sidebar + header (≥1280)
+│   │       ├── MobileShell.tsx   # bottom nav + header (<768)
+│   │       └── ResponsiveShell.tsx
+│   │
+│   ├── core/                     # Finance Core — TS puro, CERO imports de React/Supabase/Dexie
+│   │   ├── money/                # Money (bigint minor units), Currency, Rate, rounding
+│   │   ├── ledger/               # posting rules: operación → líneas balanceadas
+│   │   ├── patrimony/            # cálculo de patrimonio y composición
+│   │   ├── goals/                # % cumplimiento, faltante, superávit, color band
+│   │   ├── fixed-deposits/       # interés, vencimiento, renovación, convenciones
+│   │   ├── annual/               # crecimiento nominal vs capital inicial
+│   │   ├── projections/          # interés compuesto, aportes, escenarios
+│   │   ├── fx/                   # conversión con cotización fechada
+│   │   └── __fixtures__/         # casos de aceptación compartidos con tests SQL
+│   │
+│   ├── features/                 # Un módulo por dominio de producto
+│   │   ├── dashboard/
+│   │   ├── movements/
+│   │   ├── investments/
+│   │   ├── pending/
+│   │   ├── goals/
+│   │   ├── annual/
+│   │   ├── projections/
+│   │   ├── history/
+│   │   ├── reports/
+│   │   ├── settings/
+│   │   └── security/
+│   │       # cada feature:
+│   │       #   pages/        (route components, lazy)
+│   │       #   components/   (presentational)
+│   │       #   containers/   (conectan hooks ↔ componentes)
+│   │       #   hooks/        (casos de uso)
+│   │       #   schemas.ts    (Zod)
+│   │
+│   ├── data/                     # Infraestructura
+│   │   ├── ports/                # interfaces: LedgerRepository, GoalRepository, ...
+│   │   ├── supabase/             # client, adapters RPC, tipos generados
+│   │   ├── local/                # Dexie schema, adapters locales, cifrado
+│   │   └── sync/                 # outbox, push/pull, resolución de rechazos, estado
+│   │
+│   ├── ui/                       # Design system (atomic)
+│   │   ├── tokens/               # colores, tipografía, espaciado (fuente única para Tailwind)
+│   │   ├── atoms/                # Amount, Badge, Button, Input, Icon
+│   │   ├── molecules/            # SegmentedBar, ProgressBar, StatTile, SyncIndicator
+│   │   ├── organisms/            # DataTable↔CardList, BottomSheet, SidePanel, Chart
+│   │   └── hooks/                # useBreakpoint, useReducedMotion, useHotkeys
+│   │
+│   ├── lib/                      # utilidades genéricas (fechas/zona horaria, uuid, format)
+│   └── main.tsx
+│
+├── supabase/
+│   ├── migrations/               # SQL versionado (Supabase CLI)
+│   ├── seed.sql                  # SOLO datos de sistema (monedas, categorías). Demo aparte.
+│   ├── seed.demo.sql             # datos demo, marcados is_demo
+│   └── tests/                    # pgTAP: RLS, RPC, invariantes del mayor
+│
+├── tests/
+│   ├── integration/              # cliente real ↔ Supabase local
+│   └── e2e/                      # Playwright: desktop, Pixel, iPhone, offline→online
+│
+├── public/                       # íconos PWA, manifest assets
+├── docs/
+├── vite.config.ts                # vite-plugin-pwa
+├── tailwind.config.ts            # importa src/ui/tokens
+└── vercel.json                   # cabeceras de seguridad (CSP, HSTS, X-Frame-Options)
+```
+
+Regla de dependencias (verificada con `eslint-plugin-boundaries` o `dependency-cruiser`):
+`features → core, data/ports, ui` · `data/* → core, data/ports` · `core → nada` · `ui → nada de features/data`.
+
+---
+
+## 3. Modelo de datos
+
+### 3.1 Diagrama
+
+```
+auth.users ─1:1─ profiles
+     │      └─1:1─ app_settings
+     │
+     ├─< accounts ─────────────┐
+     │      │                  │
+     │      └─1:1─ investments ─1:1─ fixed_deposits ─(renewed_from)─┐
+     │                 │       └─< investment_valuations            │
+     │                 └── asset_categories                         ┘
+     │
+     ├─< transactions ─< transaction_lines >─ accounts
+     │        └─(reverses_id)
+     ├─< categories
+     ├─< pending_receivables ──(recognized_tx / credited_tx)── transactions
+     │
+     ├─< financial_goals ─< goal_periods ─< goal_contributions
+     │                           └─< surplus_credits (origen → destino)
+     ├─< monthly_snapshots
+     ├─< annual_snapshots   (períodos anuales)
+     ├─< exchange_rates
+     ├─< projections
+     ├─< sync_operations    (idempotencia)
+     └─< audit_logs
+```
+
+Cambios respecto a la lista de §12: `assets` se reemplaza por `accounts` + `investments` [HUECO-15]; se agregan `currencies`, `categories`, `transaction_lines`, `investment_valuations`, `goal_periods` y `sync_operations`.
+
+### 3.2 SQL de tablas
+
+```sql
+-- =========================================================
+-- 0001_core.sql
+-- =========================================================
+create schema if not exists private;   -- funciones internas, NO expuestas por PostgREST
+
+-- ---------- Catálogos de sistema ----------
+create table public.currencies (
+  code         text primary key check (code ~ '^[A-Z]{3}$'),
+  name         text not null,
+  minor_units  smallint not null check (minor_units between 0 and 4)
+);
+
+create table public.asset_categories (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid references auth.users(id) on delete cascade,  -- null = categoría de sistema
+  code       text not null check (code ~ '^[a-z_]{2,40}$'),
+  name       text not null check (length(name) between 1 and 60),
+  unique nulls not distinct (user_id, code)
+);
+-- sistema: fixed_deposit, mutual_fund, stock, bond, fx, crypto, other
+
+-- ---------- Usuario ----------
+create table public.profiles (
+  id            uuid primary key references auth.users(id) on delete cascade,
+  display_name  text check (length(display_name) <= 80),
+  created_at    timestamptz not null default now()
+);
+
+create table public.app_settings (
+  user_id               uuid primary key references auth.users(id) on delete cascade,
+  timezone              text not null default 'America/Argentina/Buenos_Aires', -- validado por trigger contra pg_timezone_names
+  base_currency         text not null default 'ARS' references public.currencies(code),
+  display_currency      text not null default 'ARS' references public.currencies(code),
+  default_fx_rate_type  text not null default 'mep'
+                        check (default_fx_rate_type in ('oficial','mep','ccl','blue','custom')),
+  lock_timeout_seconds  int  not null default 300 check (lock_timeout_seconds between 30 and 86400),
+  pin_enabled           boolean not null default false,
+  updated_at            timestamptz not null default now()
+);
+
+-- ---------- Mayor ----------
+create table public.accounts (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  kind         text not null check (kind in ('cash','investment','receivable','income','expense','equity')),
+  system_role  text check (system_role in (
+                 'pending_interest','pending_loan_return',
+                 'interest_income','general_income','general_expense',
+                 'opening_balance','fx_conversion','revaluation')),
+  name         text not null check (length(name) between 1 and 80),
+  currency     text not null references public.currencies(code),
+  institution  text check (length(institution) <= 80),
+  is_archived  boolean not null default false,
+  is_demo      boolean not null default false,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  unique (id, user_id),
+  unique (user_id, system_role, currency),          -- una cuenta de sistema por rol y moneda
+  check (kind <> 'receivable' or system_role in ('pending_interest','pending_loan_return'))
+);
+create index accounts_user_idx on public.accounts (user_id) where not is_archived;
+
+create table public.categories (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name         text not null check (length(name) between 1 and 60),
+  direction    text not null check (direction in ('income','expense','neutral')),
+  is_archived  boolean not null default false,
+  unique (id, user_id),
+  unique (user_id, name)
+);
+
+create table public.transactions (
+  id               uuid primary key,                -- generado en el cliente (= op_id)
+  user_id          uuid not null references auth.users(id) on delete cascade,
+  type             text not null check (type in (
+                     'income','expense','contribution','transfer','interest',
+                     'fd_constitution','fd_maturity','fd_renewal',
+                     'asset_buy','asset_sell','loan_out','loan_return',
+                     'pending_recognition','pending_credit',
+                     'revaluation','fx_exchange','opening_balance','reversal')),
+  booked_on        date not null,                   -- fecha local del usuario
+  description      text not null default '' check (length(description) <= 280),
+  category_id      uuid,
+  reverses_id      uuid unique,                     -- una transacción se revierte una sola vez
+  created_offline  boolean not null default false,
+  is_demo          boolean not null default false,
+  created_at       timestamptz not null default now(),
+  unique (id, user_id),
+  foreign key (category_id, user_id) references public.categories (id, user_id),
+  foreign key (reverses_id, user_id) references public.transactions (id, user_id),
+  check ((type = 'reversal') = (reverses_id is not null))
+);
+create index transactions_user_date_idx on public.transactions (user_id, booked_on desc, created_at desc);
+
+create table public.transaction_lines (
+  id              bigint generated always as identity primary key,
+  transaction_id  uuid not null,
+  user_id         uuid not null references auth.users(id) on delete cascade,  -- desnormalizado para RLS sin joins
+  account_id      uuid not null,
+  currency        text not null references public.currencies(code),          -- = accounts.currency (trigger)
+  amount_minor    bigint not null,
+  quantity_delta  numeric(38,18),                                              -- solo cuentas investment
+  foreign key (transaction_id, user_id) references public.transactions (id, user_id) on delete cascade,
+  foreign key (account_id, user_id)     references public.accounts (id, user_id),
+  check (amount_minor <> 0 or coalesce(quantity_delta, 0) <> 0)
+);
+create index transaction_lines_account_idx on public.transaction_lines (user_id, account_id);
+create index transaction_lines_tx_idx      on public.transaction_lines (transaction_id);
+
+-- Invariante: cada transacción balancea por moneda y tiene >= 2 líneas (al COMMIT)
+create function private.assert_transaction_balanced() returns trigger
+language plpgsql set search_path = '' as $$
+declare v_tx uuid := coalesce(new.transaction_id, old.transaction_id);
+begin
+  if (select count(*) from public.transaction_lines where transaction_id = v_tx) < 2
+     or exists (select 1 from public.transaction_lines
+                where transaction_id = v_tx
+                group by currency having sum(amount_minor) <> 0) then
+    raise exception 'transaction % is not balanced', v_tx using errcode = '23514';
+  end if;
+  return null;
+end $$;
+
+create constraint trigger transaction_lines_balanced
+  after insert on public.transaction_lines
+  deferrable initially deferred
+  for each row execute function private.assert_transaction_balanced();
+
+-- Inmutabilidad: transactions y transaction_lines no aceptan UPDATE/DELETE
+-- (excepto purga de cuenta: la RPC delete_my_account setea app.allow_purge = 'on')
+create function private.forbid_mutation() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' and current_setting('app.allow_purge', true) = 'on' then
+    return old;
+  end if;
+  raise exception '% is append-only', tg_table_name using errcode = '42501';
+end $$;
+
+create trigger transactions_immutable before update or delete on public.transactions
+  for each row execute function private.forbid_mutation();
+create trigger transaction_lines_immutable before update or delete on public.transaction_lines
+  for each row execute function private.forbid_mutation();
+
+-- ---------- Inversiones ----------
+create table public.investments (
+  id                 uuid primary key default gen_random_uuid(),
+  user_id            uuid not null references auth.users(id) on delete cascade,
+  account_id         uuid not null unique,                 -- cuenta del mayor kind='investment'
+  asset_category_id  uuid not null references public.asset_categories(id),
+  name               text not null check (length(name) between 1 and 80),
+  ticker             text check (length(ticker) <= 20),
+  status             text not null default 'active' check (status in ('active','closed')),
+  opened_on          date not null,
+  closed_on          date,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now(),
+  unique (id, user_id),
+  foreign key (account_id, user_id) references public.accounts (id, user_id),
+  check (closed_on is null or closed_on >= opened_on),
+  check ((status = 'closed') = (closed_on is not null))
+);
+create index investments_user_idx on public.investments (user_id, status);
+
+create table public.investment_valuations (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null references auth.users(id) on delete cascade,
+  investment_id  uuid not null,
+  priced_on      date not null,
+  unit_price     numeric(28,10) not null check (unit_price >= 0),
+  currency       text not null references public.currencies(code),
+  source         text not null default 'manual' check (source in ('manual','provider')),
+  revaluation_tx_id uuid,                                  -- asiento que alineó el saldo
+  created_at     timestamptz not null default now(),
+  foreign key (investment_id, user_id) references public.investments (id, user_id),
+  foreign key (revaluation_tx_id, user_id) references public.transactions (id, user_id),
+  unique (investment_id, priced_on, source)
+);
+
+create table public.fixed_deposits (
+  investment_id            uuid primary key,
+  user_id                  uuid not null references auth.users(id) on delete cascade,
+  institution              text not null check (length(institution) between 1 and 80),
+  principal_minor          bigint not null check (principal_minor > 0),
+  currency                 text not null references public.currencies(code),
+  tna                      numeric(12,8) not null check (tna >= 0 and tna < 10),   -- 0.35 = 35 %
+  term_days                int not null check (term_days between 1 and 3650),
+  day_count_basis          smallint not null default 365 check (day_count_basis in (360, 365)),
+  rounding_mode            text not null default 'half_up'
+                           check (rounding_mode in ('half_up','half_even','truncate')),
+  constituted_on           date not null,
+  matures_on               date generated always as (constituted_on + term_days) stored,
+  estimated_interest_minor bigint not null check (estimated_interest_minor >= 0),  -- calculado por la RPC
+  status                   text not null default 'active'
+                           check (status in ('active','matured','renewed','cancelled')),
+  renewal_mode             text not null default 'manual'
+                           check (renewal_mode in ('manual','auto_principal','auto_principal_interest')),
+  renewed_from_id          uuid unique,                  -- trazabilidad de la cadena de renovaciones
+  constitution_tx_id       uuid not null,
+  closing_tx_id            uuid unique,
+  unique (investment_id, user_id),
+  foreign key (investment_id, user_id)      references public.investments (id, user_id),
+  foreign key (renewed_from_id, user_id)    references public.fixed_deposits (investment_id, user_id),
+  foreign key (constitution_tx_id, user_id) references public.transactions (id, user_id),
+  foreign key (closing_tx_id, user_id)      references public.transactions (id, user_id),
+  check ((status = 'active') = (closing_tx_id is null))
+);
+create index fixed_deposits_maturity_idx on public.fixed_deposits (user_id, matures_on) where status = 'active';
+
+-- ---------- Dinero pendiente ----------
+create table public.pending_receivables (
+  id                      uuid primary key,              -- generado en el cliente
+  user_id                 uuid not null references auth.users(id) on delete cascade,
+  kind                    text not null check (kind in ('interest','loan_return')),
+  concept                 text not null check (length(concept) between 1 and 120),
+  amount_minor            bigint not null check (amount_minor > 0),
+  currency                text not null references public.currencies(code),
+  expected_on             date,
+  origin                  text check (length(origin) <= 120),
+  source_investment_id    uuid,
+  status                  text not null default 'pending' check (status in ('pending','credited','cancelled')),
+  recognized_tx_id        uuid not null,
+  credited_tx_id          uuid unique,                   -- imposible acreditar dos veces
+  credited_on             date,
+  credited_to_account_id  uuid,
+  created_at              timestamptz not null default now(),
+  unique (id, user_id),
+  foreign key (source_investment_id, user_id)   references public.investments (id, user_id),
+  foreign key (recognized_tx_id, user_id)       references public.transactions (id, user_id),
+  foreign key (credited_tx_id, user_id)         references public.transactions (id, user_id),
+  foreign key (credited_to_account_id, user_id) references public.accounts (id, user_id),
+  check ((status = 'credited') = (credited_tx_id is not null and credited_on is not null
+                                  and credited_to_account_id is not null))
+);
+create index pending_receivables_open_idx on public.pending_receivables (user_id, expected_on) where status = 'pending';
+-- trigger de máquina de estados: solo pending → credited | cancelled; estados finales inmutables
+
+-- ---------- Objetivos ----------
+create table public.financial_goals (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  module        text not null check (module in ('patrimonial','secondary')),
+  recurrence    text not null default 'none' check (recurrence in ('none','monthly')),
+  name          text not null check (length(name) between 1 and 80),
+  target_minor  bigint not null check (target_minor > 0),
+  currency      text not null references public.currencies(code),
+  starts_on     date,
+  ends_on       date,
+  sort_order    int not null default 0,
+  is_archived   boolean not null default false,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  unique (id, user_id),
+  check (ends_on is null or starts_on is null or ends_on >= starts_on),
+  check (module = 'secondary' or recurrence = 'none')
+);
+
+create table public.goal_periods (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null references auth.users(id) on delete cascade,
+  goal_id       uuid not null,
+  period_start  date not null,
+  period_end    date not null,
+  target_minor  bigint not null check (target_minor > 0),   -- copia congelada: cambiar la meta no reescribe el pasado
+  status        text not null default 'open' check (status in ('open','closed')),
+  closed_at     timestamptz,
+  unique (id, user_id),
+  unique (goal_id, period_start),                          -- rollover mensual idempotente
+  foreign key (goal_id, user_id) references public.financial_goals (id, user_id),
+  check (period_end >= period_start),
+  check ((status = 'closed') = (closed_at is not null))
+);
+
+create table public.goal_contributions (
+  id                 uuid primary key,                     -- generado en el cliente
+  user_id            uuid not null references auth.users(id) on delete cascade,
+  period_id          uuid not null,
+  amount_minor       bigint not null check (amount_minor <> 0),   -- negativo = corrección
+  contributed_on     date not null,
+  source             text not null check (source in ('manual','transaction','surplus_transfer','reversal')),
+  transaction_id     uuid,
+  surplus_credit_id  uuid unique,
+  reverses_id        uuid unique,
+  note               text check (length(note) <= 200),
+  created_at         timestamptz not null default now(),
+  unique (id, user_id),
+  foreign key (period_id, user_id)      references public.goal_periods (id, user_id),
+  foreign key (transaction_id, user_id) references public.transactions (id, user_id),
+  foreign key (reverses_id, user_id)    references public.goal_contributions (id, user_id),
+  check ((source = 'surplus_transfer') = (surplus_credit_id is not null)),
+  check ((source = 'reversal') = (reverses_id is not null))
+);
+create index goal_contributions_period_idx on public.goal_contributions (period_id);
+
+create table public.surplus_credits (
+  id                uuid primary key,                      -- generado en el cliente
+  user_id           uuid not null references auth.users(id) on delete cascade,
+  source_period_id  uuid not null,
+  target_period_id  uuid not null,
+  amount_minor      bigint not null check (amount_minor > 0),
+  created_at        timestamptz not null default now(),
+  unique (id, user_id),
+  foreign key (source_period_id, user_id) references public.goal_periods (id, user_id),
+  foreign key (target_period_id, user_id) references public.goal_periods (id, user_id),
+  check (source_period_id <> target_period_id)
+);
+alter table public.goal_contributions
+  add foreign key (surplus_credit_id, user_id) references public.surplus_credits (id, user_id);
+-- superávit disponible(origen) = max(0, Σ aportes − target) − Σ surplus_credits salientes
+-- la RPC bloquea la fila de origen (SELECT ... FOR UPDATE) antes de validar y transferir
+
+-- ---------- Snapshots ----------
+create table public.monthly_snapshots (
+  id                      uuid primary key default gen_random_uuid(),
+  user_id                 uuid not null references auth.users(id) on delete cascade,
+  month                   date not null check (extract(day from month) = 1),
+  currency                text not null references public.currencies(code),
+  patrimony_minor         bigint not null,
+  available_minor         bigint not null,
+  investments_minor       bigint not null,
+  pending_interest_minor  bigint not null check (pending_interest_minor >= 0),
+  pending_loans_minor     bigint not null check (pending_loans_minor >= 0),
+  fx_rates_used           jsonb not null default '[]'::jsonb,   -- [{pair, type, rate, date}]
+  closed_at               timestamptz not null default now(),
+  unique (user_id, month),                                       -- cierre idempotente
+  check (patrimony_minor = available_minor + investments_minor + pending_interest_minor + pending_loans_minor)
+);
+
+create table public.annual_snapshots (                 -- también define el período anual
+  id                       uuid primary key default gen_random_uuid(),
+  user_id                  uuid not null references auth.users(id) on delete cascade,
+  year                     int not null check (year between 2000 and 2200),
+  currency                 text not null references public.currencies(code),
+  initial_capital_minor    bigint not null check (initial_capital_minor > 0),
+  target_growth            numeric(9,6) not null default 0.5,     -- 0.5 = +50 %
+  target_patrimony_minor   bigint generated always as
+                           (round(initial_capital_minor * (1 + target_growth))::bigint) stored,
+  status                   text not null default 'open' check (status in ('open','closed')),
+  closing_patrimony_minor  bigint,
+  closed_at                timestamptz,
+  unique (user_id, year),
+  check ((status = 'closed') = (closed_at is not null and closing_patrimony_minor is not null))
+);
+
+-- ---------- Cotizaciones, proyecciones, sistema ----------
+create table public.exchange_rates (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  base_currency   text not null references public.currencies(code),   -- 1 base = rate quote
+  quote_currency  text not null references public.currencies(code),
+  rate_type       text not null check (rate_type in ('oficial','mep','ccl','blue','custom')),
+  rate            numeric(20,8) not null check (rate > 0),
+  rate_date       date not null,
+  source          text not null default 'manual' check (source in ('manual','provider')),
+  created_at      timestamptz not null default now(),
+  unique (user_id, base_currency, quote_currency, rate_type, rate_date),
+  check (base_currency <> quote_currency)
+);
+create index exchange_rates_lookup_idx
+  on public.exchange_rates (user_id, base_currency, quote_currency, rate_type, rate_date desc);
+
+create table public.projections (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name           text not null check (length(name) between 1 and 80),
+  scenario_kind  text not null check (scenario_kind in ('optimistic','conservative','custom')),
+  params         jsonb not null check (jsonb_typeof(params) = 'object'),  -- validado con Zod en cliente
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+
+create table public.sync_operations (
+  op_id        uuid primary key,
+  user_id      uuid not null references auth.users(id) on delete cascade,
+  kind         text not null,
+  status       text not null check (status in ('applied','rejected')),
+  result       jsonb,
+  error_code   text,
+  received_at  timestamptz not null default now()
+);
+
+create table public.audit_logs (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null references auth.users(id) on delete cascade,
+  table_name  text not null,
+  record_id   text not null,
+  action      text not null check (action in ('insert','update','delete','rpc')),
+  op_id       uuid,
+  old_data    jsonb,
+  new_data    jsonb,
+  at          timestamptz not null default now()
+);
+create index audit_logs_user_idx on public.audit_logs (user_id, at desc);
+-- poblada por triggers SECURITY DEFINER y por las RPC; append-only (forbid_mutation)
+
+-- ---------- Vistas de lectura ----------
+create view public.account_balances with (security_invoker = true) as
+select a.id as account_id, a.user_id, a.kind, a.system_role, a.currency,
+       coalesce(sum(l.amount_minor), 0)::bigint as balance_minor,
+       coalesce(sum(l.quantity_delta), 0)       as quantity
+from public.accounts a
+left join public.transaction_lines l on l.account_id = a.id
+group by a.id;
+```
+
+### 3.3 Políticas RLS
+
+Tres familias de tablas:
+
+| Familia | Tablas | SELECT | INSERT / UPDATE | DELETE |
+|---------|--------|--------|-----------------|--------|
+| Catálogo | `currencies` | todos los autenticados | — | — |
+| Catálogo mixto | `asset_categories` | sistema + propias | propias | — |
+| Configuración del usuario | `profiles`, `app_settings`, `accounts`, `categories`, `financial_goals`, `exchange_rates`, `projections` | propias | propias | solo `exchange_rates`, `projections` (el resto se archiva) |
+| Mayor e historia (solo RPC) | `transactions`, `transaction_lines`, `investments`, `investment_valuations`, `fixed_deposits`, `pending_receivables`, `goal_periods`, `goal_contributions`, `surplus_credits`, `monthly_snapshots`, `annual_snapshots`, `sync_operations`, `audit_logs` | propias | — (solo RPC) | — |
+
+```sql
+-- =========================================================
+-- 0002_rls.sql
+-- =========================================================
+
+-- Defensa en profundidad: anon no toca nada; authenticated sin escritura directa en el mayor
+revoke all on all tables in schema public from anon;
+revoke insert, update, delete on
+  public.transactions, public.transaction_lines, public.investments,
+  public.investment_valuations, public.fixed_deposits, public.pending_receivables,
+  public.goal_periods, public.goal_contributions, public.surplus_credits,
+  public.monthly_snapshots, public.annual_snapshots, public.sync_operations,
+  public.audit_logs, public.currencies
+from authenticated;
+
+-- RLS en TODAS las tablas
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'currencies','asset_categories','profiles','app_settings','accounts','categories',
+    'transactions','transaction_lines','investments','investment_valuations','fixed_deposits',
+    'pending_receivables','financial_goals','goal_periods','goal_contributions','surplus_credits',
+    'monthly_snapshots','annual_snapshots','exchange_rates','projections','sync_operations','audit_logs'
+  ] loop
+    execute format('alter table public.%I enable row level security', t);
+  end loop;
+end $$;
+
+-- Catálogos
+create policy currencies_read on public.currencies
+  for select to authenticated using (true);
+
+create policy asset_categories_read on public.asset_categories
+  for select to authenticated using (user_id is null or user_id = (select auth.uid()));
+create policy asset_categories_insert on public.asset_categories
+  for insert to authenticated with check (user_id = (select auth.uid()));
+create policy asset_categories_update on public.asset_categories
+  for update to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- Perfil (la PK es el user id)
+create policy profiles_rw on public.profiles
+  for all to authenticated
+  using (id = (select auth.uid())) with check (id = (select auth.uid()));
+
+-- Configuración del usuario: select/insert/update propios
+do $$
+declare t text;
+begin
+  foreach t in array array['app_settings','accounts','categories','financial_goals','exchange_rates','projections'] loop
+    execute format(
+      'create policy %1$s_select on public.%1$I for select to authenticated using (user_id = (select auth.uid()))', t);
+    execute format(
+      'create policy %1$s_insert on public.%1$I for insert to authenticated with check (user_id = (select auth.uid()))', t);
+    execute format(
+      'create policy %1$s_update on public.%1$I for update to authenticated
+         using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))', t);
+  end loop;
+end $$;
+
+-- DELETE permitido solo donde no rompe historia
+create policy exchange_rates_delete on public.exchange_rates
+  for delete to authenticated using (user_id = (select auth.uid()));
+create policy projections_delete on public.projections
+  for delete to authenticated using (user_id = (select auth.uid()));
+revoke delete on public.accounts, public.categories, public.financial_goals, public.app_settings from authenticated;
+
+-- Cuentas: las de sistema y las de inversión las crea solo la RPC
+create policy accounts_insert_user_kinds on public.accounts
+  as restrictive for insert to authenticated
+  with check (kind in ('cash','income','expense') and system_role is null);
+
+-- Mayor e historia: solo lectura propia
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'transactions','transaction_lines','investments','investment_valuations','fixed_deposits',
+    'pending_receivables','goal_periods','goal_contributions','surplus_credits',
+    'monthly_snapshots','annual_snapshots','sync_operations','audit_logs'
+  ] loop
+    execute format(
+      'create policy %1$s_select on public.%1$I for select to authenticated using (user_id = (select auth.uid()))', t);
+  end loop;
+end $$;
+```
+
+Notas:
+- `(select auth.uid())` en lugar de `auth.uid()` para que Postgres lo evalúe una vez por query (recomendación de Supabase para rendimiento de RLS).
+- Funciones de `private` no son accesibles por PostgREST; las RPC públicas hacen `revoke execute ... from public, anon` y `grant execute ... to authenticated`.
+- Tests pgTAP obligatorios: usuario B no puede leer, insertar ni referenciar filas del usuario A en ninguna tabla.
+
+### 3.4 RPC (firmas, sin implementación)
+
+Todas: `security definer`, `set search_path = ''`, primer paso `v_uid := auth.uid(); if v_uid is null then raise ...`, registran `sync_operations` y `audit_logs`.
+
+```
+record_transaction(p_op_id, p_type, p_booked_on, p_description, p_category_id, p_lines jsonb)
+transfer_between_accounts(p_op_id, p_from, p_to, p_amount_minor, p_booked_on, p_description)
+reverse_transaction(p_op_id, p_transaction_id, p_reason)
+create_investment(p_op_id, ...) / buy_asset(...) / sell_asset(...) / revalue_investment(...)
+constitute_fixed_deposit(p_op_id, p_from_account, p_institution, p_principal, p_tna, p_term_days, ...)
+mature_fixed_deposit(p_op_id, p_fd_id, p_to_account, p_interest_credited boolean)
+renew_fixed_deposit(p_op_id, p_fd_id, p_mode, p_extra_minor, p_new_tna, p_new_term_days)
+recognize_pending(p_op_id, p_kind, p_concept, p_amount, p_currency, p_expected_on, p_origin)
+lend_money(p_op_id, p_from_account, p_amount, p_concept, p_expected_on)
+credit_pending(p_op_id, p_pending_id, p_to_account, p_credited_on)
+add_goal_contribution(p_op_id, p_period_id, p_amount, p_date, p_note)
+transfer_surplus(p_op_id, p_source_period_id, p_target_period_id, p_amount)
+rollover_my_month()                 -- idempotente, la llama el cliente al abrir en un mes nuevo
+open_annual_period(p_year, p_initial_capital, p_target_growth) / close_annual_period(p_year)
+delete_my_account()
+-- internas (pg_cron, sin auth.uid()):
+private.run_monthly_rollover() · private.process_fixed_deposit_maturities()
+```
+
+---
+
+## 4. Diseño inicial de pantallas
+
+Las cifras de los wireframes son ilustrativas, NO datos.
+
+### 4.1 Inicio — PC (≥ 1280px)
+
+```
+┌──────────┬───────────────────────────────────────────────────────────────────────────┐
+│ ▣ FT     │ FINANCIAL TERMINAL        ● Sincronizado · act. 11/11 14:32   [ARS ▾]  ⚙   │
+│          ├───────────────────────────────────────────────────────────────────────────┤
+│ ⌂ Inicio │ PATRIMONIO GLOBAL                                       USD MEP 1.180,00 │
+│ ⇄ Movim. │ $ 48.650.000,00                                         del 10/11/2026   │
+│ ◈ Invers.│ +$18.650.000 · +62,17 % nominal 2026 (no ajustado por inflación)          │
+│ ◎ Objet. │ ┌────────────┬────────────┬────────────┬────────────┬──────────────┐     │
+│ ∿ Proyec.│ │Inicial 2026│ Disponible │ Inversiones│ Int. pend. │ Dev. pend.   │     │
+│ ☰ Histor.│ │ 30.000.000 │ 12.300.000 │ 33.950.000 │ 1.400.000 ▮│  1.000.000 ▮ │     │
+│ ⎙ Report.│ └────────────┴────────────┴────────────┴────────────┴──────────────┘     │
+│ ⚙ Config.├─────────────────────────────────────┬─────────────────────────────────────┤
+│ ⚿ Segur. │ 01 METAS PATRIMONIALES              │ 02 METAS SECUNDARIAS                │
+│          │ $47M  ████████████████████ 103,5 % ▸│ Ahorro nov.  $500k ████████ 120 %   │
+│          │       cian · excedente $1,65M       │   superávit $100.000  [Trasladar →] │
+│          │ $50M  ███████████████▓▓▒░ 97,3 %    │ Mercado Pago $2M   █████░░░  61 %   │
+│          │ $60M  ████████████▓▓▒░░░░ 81,1 %    │   faltante $780.000 · vence 31/12   │
+│          │ $100M ███████▓▒░░░░░░░░░░ 48,7 %    │ + Nuevo objetivo                    │
+│ ┌──────┐ │ ▮ disponible ▮ int. pend ▮ dev. pend│                                     │
+│ │+ Mov.│ ├─────────────────────────────────────┴─────────────────────────────────────┤
+│ │  N   │ │ 03 EVOLUCIÓN ANUAL 2026                         [2025] [2026 ▾]           │
+│ └──────┘ │  50M ┤                                   ╭── real                       │
+│          │  45M ┤┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄ objetivo $45M                 │
+│          │  30M ┼───╯                                                                │
+│          │ Inicial 30M · Actual 48,65M · +18,65M (+62,2 %) · vs objetivo +3,65M      │
+└──────────┴───────────────────────────────────────────────────────────────────────────┘
+Atajos: N nuevo movimiento · / buscar · G I / G M / G V navegación
+```
+
+### 4.2 Inicio — Celular (< 768px)
+
+```
+┌────────────────────────────┐
+│ FINANCIAL TERMINAL   ● ⚙  │
+│ act. 14:32 · ARS ▾         │
+├────────────────────────────┤
+│ PATRIMONIO GLOBAL          │
+│ $48.650.000,00             │
+│ +62,17 % nominal 2026      │
+│ ████████████████▓▓▒        │
+│ Disp 12,3M · Inv 33,95M    │
+│ ▮Int 1,4M · ▮Dev 1,0M      │
+│ USD MEP 1.180 · 10/11      │
+├────────────────────────────┤
+│ 01 METAS PATRIMONIALES     │
+│ $47M  ██████████ 103,5 %   │
+│ $50M  █████████▒  97,3 %   │
+│ $60M  ████████▒░  81,1 %   │
+│ $100M █████░░░░░  48,7 %   │
+├────────────────────────────┤
+│ 02 METAS SECUNDARIAS    ›  │
+│ Ahorro nov. ████████ 120 % │
+├────────────────────────────┤
+│ 03 EVOLUCIÓN ANUAL      ›  │
+│ [mini gráfico línea]       │
+│                      (＋)  │ ← FAB nuevo movimiento
+├────────────────────────────┤
+│  ⌂     ⇄     ◈     ◎    ⋯  │
+│ Inicio Mov  Inv  Obj  Más  │
+└────────────────────────────┘
+```
+
+### 4.3 Movimientos
+
+PC — tabla con filtros en URL, formulario en panel lateral:
+
+```
+┌ MOVIMIENTOS ─────────────────────────────────────────────┬ NUEVO MOVIMIENTO ──────┐
+│ [🔍 buscar…] [Fecha ▾] [Categoría ▾] [Cuenta ▾] [Tipo ▾] │ Tipo   [Transferencia▾]│
+├──────────┬──────────────┬───────────┬──────────┬────────┤ Fecha  [11/11/2026]    │
+│ Fecha    │ Descripción  │ Origen    │ Destino  │ Importe│ Origen [Galicia ARS ▾] │
+│ 11/11    │ Pase a MP    │ Galicia   │ M. Pago  │ 500.000│ Destino[Mercado Pago▾] │
+│ 10/11 ⟲ │ Corrección   │ …         │ …        │ −20.000│ Importe[      500.000] │
+│ 09/11 ⏳ │ Sueldo (pend)│ —         │ Galicia  │ +1,2M  │ Descr. [            ]  │
+├──────────┴──────────────┴───────────┴──────────┴────────┤ Patrimonio: sin cambio │
+│ ‹ 1 2 3 … ›                              50 por página  │ [Cancelar] [Registrar] │
+└─────────────────────────────────────────────────────────┴────────────────────────┘
+⏳ = pendiente de sincronizar · ⟲ = reversión
+```
+
+Celular — lista agrupada por fecha, filtros y formulario en bottom sheet:
+
+```
+┌────────────────────────────┐
+│ MOVIMIENTOS     🔍  ⚲ 2    │ ← 2 filtros activos
+├────────────────────────────┤
+│ HOY · 11/11                │
+│ ⇄ Pase a MP       500.000  │
+│   Galicia → Mercado Pago   │
+│ AYER · 10/11               │
+│ ⟲ Corrección      −20.000  │
+│ ⏳ Sueldo        +1.200.000 │
+├────────────────────────────┤
+│ ⌂    ⇄    ◈    ◎    ⋯      │
+└────────────────────────────┘
+```
+
+### 4.4 Inversiones
+
+PC — tabla filtrable/ordenable:
+
+```
+┌ INVERSIONES ─────── [Todas ▾] [Activas ▾] [Vence ↑] ──────────────── [+ Nueva] ┐
+│ Tipo │ Entidad/Activo │ Capital    │ TNA    │ Días│ Vence  │ Int. est. │ Estado │
+│ PF   │ Banco Nación   │ 10.000.000 │ 35,00 %│ 30  │ 20/11  │ 287.671,23│ Activo │
+│ FCI  │ Money Market X │  5.200.000 │   —    │  —  │   —    │     —     │ Activo │
+│ USD  │ Dólar MEP      │ US$ 8.000  │   —    │  —  │   —    │     —     │ Activo │
+└──────────────────────────────────────────────────────────────────────────────────┘
+Detalle de PF: cadena de renovaciones · [Renovar] [Simular] [Comparar tasas]
+```
+
+Celular — tarjetas:
+
+```
+┌────────────────────────────┐
+│ PF · Banco Nación   Activo │
+│ $10.000.000 · 35 % · 30 d  │
+│ Vence 20/11 (en 9 días)    │
+│ Int. est. $287.671,23      │
+│ [Renovar]      [Detalle ›] │
+└────────────────────────────┘
+```
+
+### 4.5 Objetivos y Proyecciones (resumen)
+
+- **Objetivos**: PC en dos columnas (patrimoniales / secundarias) + selector de mes para el historial; celular con pestañas `Patrimoniales | Secundarias | Historial`. Trasladar superávit: modal (PC) / bottom sheet (celular) con origen, destino, importe máximo disponible.
+- **Proyecciones**: PC con escenarios lado a lado (optimista / conservador / personalizado) y un gráfico combinado; celular con pestañas por escenario. Cada escenario muestra explícitamente TNA, plazos, aportes y la leyenda "Nominal, sin garantía de resultados".
+
+### 4.6 Reglas visuales transversales
+
+- Cifras siempre en fuente mono con `font-variant-numeric: tabular-nums`.
+- Barras: ancho = min(100 %, patrimonio/meta). Segmentos proporcionales a la composición disponible/int./dev. Color del segmento disponible según banda (<50 rojo, 50–79,99 amarillo, 80–100 verde, >100 cian) [HUECO-23]. Cada barra con `role="progressbar"`, `aria-valuenow` real (puede ser >100) y `aria-valuetext` con importes.
+- Tablas → tarjetas en celular con el mismo componente `DataView` (una sola fuente de columnas).
+
+---
+
+## 5. Plan de implementación
+
+El orden del §17 se reordena (ver [HUECO-1], [HUECO-2], [HUECO-3]). Cada etapa termina con su Definition of Done verificada en Playwright **desktop + Pixel + iPhone**.
+
+| Etapa | Contenido | DoD |
+|-------|-----------|-----|
+| **0. Cimientos** | Repo, Vite+TS strict, ESLint + reglas de dependencias, Vitest, Playwright, Supabase CLI local, CI (lint, typecheck, tests, pgTAP), cabeceras en `vercel.json`. | CI verde en un PR vacío. |
+| **1. Finance Core** (spec E3) | Money/Rate/redondeo, reglas de posteo, patrimonio, metas, interés PF, interés compuesto, crecimiento anual, FX. Fixtures de los CASOS 1–5. | 100 % de los casos de aceptación del core en verde; cobertura ≥ 95 % en `core/`. |
+| **2. Base de datos** (spec E4 parte) | Migraciones 0001–0002, triggers de invariantes, RPC de mayor (`record_transaction`, `transfer`, `reverse`), `sync_operations`. | pgTAP: RLS cruzada, balanceo, inmutabilidad, idempotencia; los mismos fixtures del core pasan contra SQL. |
+| **3. Design system + layouts** (spec E1) | Tokens, tipografía, atoms/molecules (Amount, SegmentedBar, ProgressBar, StatTile), Desktop/Mobile shell, router con lazy routes. | Storybook o página de catálogo; sin scroll horizontal 360–2560 px; axe sin violaciones. |
+| **4. Auth + cuentas + movimientos + capa offline** (spec E4) | Supabase Auth, onboarding (saldos iniciales, período 2026), cuentas, Movimientos completo. **Dexie + outbox + sync desde acá.** | CASO 4 y CASO 6 en E2E (offline→online×2). |
+| **5. Dashboard real** (spec E2) | Patrimonio global, 3 módulos con datos reales, cotizaciones. | CASO 2 y CASO 7 en E2E. |
+| **6. Inversiones y plazos fijos** (spec E5) | PF completo (constituir, vencer, renovar, simular, comparar), otras inversiones, valuaciones/revaluación, vencimientos por pg_cron. | Tests de interés con las 3 convenciones de redondeo; trazabilidad de renovación. |
+| **7. Dinero pendiente** (falta en el spec) | Reconocer interés pendiente, préstamo otorgado, acreditar. | CASO 3 en E2E; doble acreditación rechazada por la base. |
+| **8. Objetivos, superávits, historial** (spec E6) | Períodos, aportes, traslado de superávit, rollover mensual (cliente + pg_cron), snapshots mensuales. | CASO 1 y CASO 5; rollover ejecutado 2 veces sin duplicar. |
+| **9. Evolución anual** (falta en el spec) | Períodos anuales, gráfico, cierre anual. | Cierre anual idempotente; comparación siempre vs capital inicial. |
+| **10. Proyecciones** (spec E7) | Simulador, escenarios guardados, comparación. | Tests del core para tiempo-a-meta. |
+| **11. Seguridad** (spec E8 parte) | TOTP, PIN + cifrado local, WebAuthn (según [HUECO-8]), timeout, logout global, exportación y borrado de cuenta. | Pentest checklist propio; borrar cuenta deja servidor y dispositivo vacíos. |
+| **12. Reportes** (spec E8 parte) | PDF/CSV/XLSX en el navegador (carga diferida de las librerías). | Archivos válidos en PC y celular (iOS vía Web Share). |
+| **13. PWA + rendimiento + producción** (spec E9) | Manifest, SW, instalación, Lighthouse, despliegue. | Lighthouse móvil ≥ 90 rendimiento y accesibilidad; instalada en Android/iOS/desktop. |
+
+---
+
+## 6. Contradicciones y huecos del spec
+
+### Bloqueantes (necesito decisión antes de la etapa indicada)
+
+| # | Problema | Propuesta |
+|---|----------|-----------|
+| **1** | §17 pone el **Dashboard (E2) antes del motor (E3) y la base (E4)**. Sin datos reales, el dashboard solo puede mostrar cifras inventadas, lo que choca con §15 ("no incluir información ficticia") y §18 ("no inventes saldos"). | Reordenar: core → DB → layouts → movimientos → dashboard (§5). |
+| **2** | **Offline en E8**, pero offline-first condiciona toda la capa de datos (UUID en cliente, outbox, idempotencia, réplica local). Agregarlo al final implica reescribir E4–E7. | Diseñar e implementar la outbox junto con Movimientos (E4). |
+| **3** | **§8 Dinero pendiente, §6 Evolución anual, cotizaciones y cierre anual no aparecen en ninguna etapa** del §17. | Etapas 7 y 9 nuevas. |
+| **4** | Fórmula de patrimonio (§3) vs plazos fijos: ¿el interés estimado de un PF vigente es "valor de inversión" o "interés pendiente"? Si es ambos, se duplica (viola "nunca duplicar activos"). | No contarlo hasta vencimiento/reconocimiento (§1.3). |
+| **5** | "Importes en BIGINT centavos" (§1, §12) es incompatible con **cripto y cuotapartes fraccionarias** (BTC usa 8 decimales, ETH 18). | Valor fiat en BIGINT + cantidad en `NUMERIC(38,18)` (A8). |
+| **6** | "Saldos derivados de movimientos" (§9) vs **inversiones con precio de mercado** (FCI, acciones, dólares): su valor cambia sin movimientos. | Asientos de revaluación (A9). |
+| **11** | Metas inconsistentes: patrimoniales 47/50/60/100M (§4), proyecciones 50/60/80/100M (§10), objetivo anual 45M (§6). ¿Son el mismo conjunto o tres listas independientes? | Tres listas independientes, editables; proyecciones ofrece "usar mis metas patrimoniales" como atajo. |
+| **12** | Tipos de movimiento (§9) **no incluyen**: préstamo otorgado (¿cómo entra dinero a "devoluciones pendientes"?), saldo inicial (¿cómo se cargan los $30M de arranque?), cambio de moneda, revaluación. | Agregarlos (§1.3). |
+| **14** | Capital inicial 2026 = $30M fijo, pero los saldos iniciales que cargue el usuario pueden sumar otra cifra. ¿Cuál manda? ¿Y el capital inicial de 2027: es el cierre de 2026 automático o manual? | Capital inicial del año = patrimonio de cierre del año anterior; para 2026 se toma el valor cargado y se muestra la diferencia contra la suma de saldos iniciales. |
+| **15** | Metas secundarias "independientes del patrimonio" (§5): no se define de dónde sale el **capital acumulado** (¿aportes manuales? ¿saldo de la cuenta Mercado Pago? ¿movimientos etiquetados?). | Aportes explícitos (asignaciones, no dinero) con vínculo opcional a un movimiento. Modo "vinculado al saldo de una cuenta" como mejora futura. |
+| **16** | Traslado de superávit: tras trasladar, ¿el objetivo origen sigue mostrando 120 % o baja a 100 %? | Origen conserva el % real; muestra "superávit trasladado" y "disponible" por separado. |
+| **17** | Cotización: ¿oficial, MEP, CCL o blue? ¿Qué se muestra si no hay cotización para la fecha? | Tipo por defecto configurable (MEP); sin cotización se usa la última anterior con advertencia; si no hay ninguna, el activo se muestra en su moneda y se excluye del total con aviso explícito. |
+| **18** | Redondeo "al centavo" sin modo definido (half-up, half-even, truncado). Los bancos no son uniformes. | `half_up` por defecto, configurable por PF. |
+
+### Seguridad / plataforma
+
+| # | Problema | Propuesta |
+|---|----------|-----------|
+| **7** | "No guardar tokens en localStorage" (§13): supabase-js los guarda ahí por defecto. Y moverlos a IndexedDB **no es más seguro** frente a XSS: cualquier JS de la página lee ambos. Cookies `httpOnly` requieren un backend propio (BFF), que el stack no contempla. | Storage adapter propio: access token en memoria, refresh token en IndexedDB cifrado con la clave del PIN cuando está activo. CSP estricta como defensa real. BFF solo si se acepta sumar un servidor. |
+| **8** | WebAuthn/passkeys (§13): hay que verificar el soporte actual de passkeys en Supabase Auth. Para **desbloqueo local que descifre datos** hace falta la extensión PRF, con soporte desigual entre navegadores. | Verificar antes de E11. Fallback: biometría solo como desbloqueo de UX; el cifrado depende del PIN. |
+| **9** | PIN sin cifrado local es cosmético (los datos siguen legibles en IndexedDB). | El PIN deriva (PBKDF2/WebCrypto) la clave AES-GCM de la réplica local. |
+| **10** | §12 exige que las RPC validen `auth.uid()`, pero **pg_cron no tiene usuario** (cierre mensual, renovación automática de PF). | Funciones internas en schema `private`, no expuestas, separadas de las RPC públicas. |
+| **20** | Safari/iOS: sin Background Sync, IndexedDB puede ser desalojado en sitios no instalados, y las descargas en PWA standalone son poco fiables. | Sync en `online`/`focus`/`visibilitychange`; `navigator.storage.persist()`; aviso si la outbox tiene datos y la app no está instalada; exportación vía Web Share API con archivos en iOS. |
+| **22** | Renovación automática de PF (§7) requiere un proceso de servidor en la fecha de vencimiento. | `private.process_fixed_deposit_maturities()` diario con pg_cron. |
+
+### Menores / de interpretación
+
+| # | Problema | Propuesta |
+|---|----------|-----------|
+| **13** | No se contemplan **devoluciones parciales** de préstamos. | Acreditación parcial = acreditar el importe y crear un pendiente remanente vinculado. |
+| **19** | TanStack Query (§1) se superpone con Dexie como caché local. | Lecturas desde Dexie; TanStack Query para mutaciones RPC y datos solo-servidor (A5). |
+| **21** | En celular no hay acción explícita para "nuevo movimiento" (en PC sí). | FAB en Inicio y Movimientos. |
+| **23** | Con patrimonio > meta, ¿los segmentos violetas se mantienen dentro de la barra cian? | Barra al 100 %, segmento disponible en cian, segmentos violetas proporcionales. |
+| **24** | "Exactamente tres módulos" (§3) + bloque Patrimonio Global = cuatro bloques. | Patrimonio Global es parte del encabezado, no un módulo. |
+| **25** | La lista de tablas de §12 tiene `assets` y `investments` sin distinguir. | `accounts` + `investments` (A2). |
+
+---
+
+## 7. Alcance v1 (aprobado 2026-11-11)
+
+Objetivo: que un usuario real empiece a cargar sus datos. Decisiones aprobadas: reordenamiento de etapas, interés de PF solo al vencimiento ([HUECO-4]), cantidad aparte para activos fraccionarios ([HUECO-5]), CSP estricta en lugar de mover tokens fuera de localStorage ([HUECO-7]).
+
+### 7.1 Funcionalidad
+
+**Entra en v1**: autenticación, cuentas, saldo inicial, movimientos (ingreso, egreso, transferencia, préstamo otorgado, corrección por reversión), plazos fijos (constituir, vencer, renovar), dinero pendiente (reconocer y acreditar), objetivos patrimoniales y secundarios (incluido el ahorro mensual con cierre de mes), período anual 2026 y dashboard con los 3 módulos.
+
+**Queda para después de v1**: registro offline con outbox, proyecciones, exportaciones, WebAuthn, PIN y cifrado local, otras inversiones (FCI, acciones, bonos, dólares, cripto), cotizaciones y multimoneda, traslado de superávits, reportes.
+
+### 7.2 Offline en v1
+
+- **Solo lectura offline**: la réplica en Dexie se refresca después de cada escritura confirmada y al recuperar el foco o la conexión. Sin conexión, las acciones de escritura se deshabilitan y se indica "sin conexión".
+- **Preparado para la outbox**: todas las RPC ya reciben `p_op_id` generado en el cliente y son idempotentes (`sync_operations`). La UI escribe a través de un puerto `OperationGateway`; en v1 su adapter llama directo a la RPC, y después de v1 se reemplaza por uno que encola en Dexie sin tocar las features.
+
+### 7.3 v1 monomoneda (ARS)
+
+Sin cotizaciones en v1, todas las cuentas son ARS. El Finance Core rechaza mezclar monedas en el patrimonio (error `MULTI_CURRENCY_NOT_SUPPORTED`) en lugar de sumar mal. **Riesgo**: si el usuario tiene dólares, quedan fuera hasta la versión con cotizaciones.
+
+### 7.4 Tablas en v1: 18 de 22
+
+`currencies`, `asset_categories` (solo `fixed_deposit`), `profiles`, `app_settings`, `accounts`, `categories`, `transactions`, `transaction_lines`, `investments`, `fixed_deposits`, `pending_receivables`, `financial_goals`, `goal_periods`, `goal_contributions`, `monthly_snapshots`, `annual_snapshots`, `sync_operations`, `audit_logs`.
+
+Diferidas: `surplus_credits`, `investment_valuations`, `exchange_rates`, `projections`.
+
+### 7.5 Etapas de v1: 10
+
+| Etapa | Contenido |
+|-------|-----------|
+| 0 | Cimientos (repo, tooling, CI, Supabase local) |
+| 1 | Finance Core + casos de aceptación 1–5 |
+| 2 | Base de datos v1 (18 tablas, RLS, RPC idempotentes, pgTAP) |
+| 3 | Design system + layouts PC/celular |
+| 4 | Auth + cuentas + saldo inicial + movimientos + réplica offline de lectura |
+| 5 | Dinero pendiente + préstamo otorgado |
+| 6 | Plazos fijos (constituir, vencer, renovar; vencimientos con pg_cron) |
+| 7 | Objetivos (módulos 01 y 02, cierre mensual) + período anual |
+| 8 | Dashboard con los 3 módulos sobre datos reales |
+| 9 | Endurecimiento y salida: TOTP opcional, CSP/HSTS, logout global, borrado de datos locales al cerrar sesión, PWA instalable, deploy |
