@@ -967,15 +967,50 @@ Diferidas: `surplus_credits`, `investment_valuations`, `exchange_rates`, `projec
 
 ### 7.5 Etapas de v1: 10
 
-| Etapa | Contenido |
-|-------|-----------|
-| 0 | Cimientos (repo, tooling, CI, Supabase local) |
-| 1 | Finance Core + casos de aceptación 1–5 |
-| 2 | Base de datos v1 (18 tablas, RLS, RPC idempotentes, pgTAP) |
-| 3 | Design system + layouts PC/celular |
-| 4 | Auth + cuentas + saldo inicial + movimientos + réplica offline de lectura |
-| 5 | Dinero pendiente + préstamo otorgado |
-| 6 | Plazos fijos (constituir, vencer, renovar; vencimientos con pg_cron) |
-| 7 | Objetivos (módulos 01 y 02, cierre mensual) + período anual |
-| 8 | Dashboard con los 3 módulos sobre datos reales |
-| 9 | Endurecimiento y salida: TOTP opcional, CSP/HSTS, logout global, borrado de datos locales al cerrar sesión, PWA instalable, deploy |
+| Etapa | Contenido | Estado |
+|-------|-----------|--------|
+| 0 | Cimientos: repo, TS strict, Vitest. **CI** (typecheck, tests, cobertura ≥ 95 %, `npm audit`, gitleaks) + **Dependabot**. **`docs/adr/`** con las decisiones ya tomadas. **README** esqueleto. Pendiente: ESLint con reglas de dependencias, Supabase local. | Parcial |
+| 1 | Finance Core + casos de aceptación 1–5 | ✅ |
+| 2 | Base de datos v1 (18 tablas, RLS, RPC idempotentes). **pgTAP en CI**. **Registro libre desactivado** en `supabase/config.toml` (`enable_signup = false`, anónimos desactivados). | |
+| 3 | Design system + layouts PC/celular. **Playwright configurado** con proyectos desktop (Chromium), Android (Pixel) e iPhone (WebKit), corriendo en CI. | |
+| 4 | Auth + cuentas + saldo inicial + movimientos + réplica offline de lectura. **E2E: login, registrar movimiento.** | |
+| 5 | Dinero pendiente + préstamo otorgado. **E2E: acreditar pendiente.** | |
+| 6 | Plazos fijos (constituir, vencer, renovar; vencimientos con pg_cron). **E2E: constituir plazo fijo.** | |
+| 7 | Objetivos (módulos 01 y 02, cierre mensual) + período anual | |
+| 8 | Dashboard con los 3 módulos sobre datos reales. **E2E: ver el dashboard** (mismos importes en PC y celular, sin scroll horizontal = CASO 7). | |
+| 9 | Endurecimiento y salida: TOTP opcional, CSP/HSTS, logout global, borrado de datos locales al cerrar sesión, PWA instalable. **Deploy de producción** (alta manual de usuarios). **Modo demo** completo y su deploy separado. **README de portfolio** final. | |
+
+### 7.6 CI (Etapa 0, ampliado en 2 y 3)
+
+| Job | Qué hace | Bloquea el merge |
+|-----|----------|------------------|
+| `quality` | `npm ci`, `tsc --noEmit`, `vitest run --coverage` con umbral 95 % | Sí |
+| `audit` | `npm audit --omit=dev --audit-level=high` (dependencias de runtime) | Sí |
+| `secrets` | gitleaks sobre todo el historial | Sí |
+| `database` (Etapa 2) | `supabase start` + `supabase test db` (pgTAP) + tests de paridad core ↔ SQL | Sí |
+| `e2e` (Etapa 3) | Playwright: desktop, Pixel, iPhone, contra Supabase local | Sí |
+| Dependabot | PRs semanales de npm y GitHub Actions, agrupadas por minor/patch | — |
+
+**[DECISIÓN]** `npm audit` solo bloquea por vulnerabilidades *high* o superiores en dependencias de runtime. Las de desarrollo se reportan pero no bloquean, porque no llegan al navegador del usuario.
+
+### 7.7 Producción: sin registro libre (Etapa 2 y 9)
+
+- `enable_signup = false` y sign-in anónimo desactivado en el proyecto Supabase de producción. En la UI de producción no hay pantalla de registro.
+- Alta de usuarios a mano desde el dashboard de Supabase (Authentication → Add user → invitación por email), documentada en `docs/runbooks/create-user.md`.
+- El onboarding (cuentas, saldos iniciales, período anual) arranca en el primer login, no en el alta.
+
+### 7.8 Modo demo para portfolio (Etapa 9)
+
+| Aspecto | Decisión |
+|---------|----------|
+| Aislamiento | **Proyecto Supabase separado** (`financial-terminal-demo`) y **proyecto Vercel separado** (`demo.` subdominio). Nunca comparten base, claves ni variables de entorno con producción. |
+| Build | Flag `VITE_DEMO_MODE=true` solo en el deploy demo. El botón "Entrar como invitado" y el banner "Datos ficticios" dependen de ese flag; en el build de producción ese código se elimina por tree-shaking. |
+| Invitado | **[DECISIÓN]** Sign-in anónimo de Supabase, habilitado solo en el proyecto demo y con CAPTCHA. Cada visitante obtiene su propio usuario, aislado por las mismas políticas RLS que producción. La alternativa (un usuario compartido) permite que un visitante vea o rompa lo que cargó otro. Verificar en la Etapa 9 la configuración vigente de anonymous sign-ins y CAPTCHA en Supabase. |
+| Datos | Al entrar, la RPC `seed_demo_session()` carga un patrimonio ficticio para ese usuario con `is_demo = true`. Los montos son distintos de los del spec (nada de 30M / 45M / 47M / 500k), para no exponer cifras reales. El seed está en `supabase/demo/` y se aplica solo al proyecto demo. |
+| Reseteo | pg_cron diario en el proyecto demo: borra los usuarios anónimos con más de 24 h (los datos se van en cascada). Así la base demo no crece sin límite. |
+| CI/CD | Deploy demo desde `main` en un job aparte; las migraciones se aplican a los dos proyectos, el seed demo solo al demo. |
+
+### 7.9 Documentación (ADRs en Etapa 0, README final en Etapa 9)
+
+- `docs/adr/` en formato Nygard (Contexto, Decisión, Consecuencias), un archivo por decisión, numerado e inmutable: si una decisión cambia, se escribe un ADR nuevo que reemplaza al anterior.
+- `README.md` orientado a portfolio: qué problema resuelve, link a la demo, capturas en PC y celular, diagrama de arquitectura, decisiones destacadas (con link a cada ADR), cómo correrlo localmente, estrategia de testing y estado del proyecto.
