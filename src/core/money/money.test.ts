@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { expectDomainError } from '../__fixtures__/assertions';
 import {
+  CURRENCY_CODES,
   add,
   assertPositive,
+  isCurrencyCode,
   compare,
   fromMajor,
   isZero,
@@ -62,6 +64,15 @@ describe('arithmetic', () => {
     expect(() => assertPositive(money(1n, 'ARS'))).not.toThrow();
     expectDomainError(() => assertPositive(zero('ARS')), 'INVALID_AMOUNT');
     expectDomainError(() => assertPositive(money(-1n, 'ARS')), 'INVALID_AMOUNT');
+  });
+});
+
+describe('currencies', () => {
+  it('knows every currency seeded in the database', () => {
+    expect(CURRENCY_CODES).toEqual(['ARS', 'USD', 'EUR']);
+    expect(isCurrencyCode('EUR')).toBe(true);
+    expect(isCurrencyCode('BTC')).toBe(false);
+    expect(toMajorString(fromMajor('10.5', 'EUR'))).toBe('10.50');
   });
 });
 

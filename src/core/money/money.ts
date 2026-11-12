@@ -1,9 +1,13 @@
 import { DomainError } from '../errors';
 import { D, type Decimal } from './decimal';
 
-export type CurrencyCode = 'ARS' | 'USD';
+export const CURRENCY_CODES = ['ARS', 'USD', 'EUR'] as const;
+export type CurrencyCode = (typeof CURRENCY_CODES)[number];
 
-const MINOR_UNITS: Record<CurrencyCode, number> = { ARS: 2, USD: 2 };
+const MINOR_UNITS: Record<CurrencyCode, number> = { ARS: 2, USD: 2, EUR: 2 };
+
+export const isCurrencyCode = (value: string): value is CurrencyCode =>
+  (CURRENCY_CODES as readonly string[]).includes(value);
 
 export interface Money {
   readonly amountMinor: bigint;
