@@ -1247,14 +1247,14 @@ Todo bajo `/api`, JSON. Los POST que mutan exigen `Idempotency-Key`.
 | 1 | Finance Core + casos 1–5 + correcciones de la revisión | ✅ |
 | 2 ✅ | Servidor y base: Hono, conexión `node:sqlite` (pragmas, bigint), migrador, esquema de 20 tablas (incluye `color_key`, `icon`, `sort_order`, `archived_at` en metas y `goal_bar_color_mode` en settings, para no migrar después), repositorios, servicio de operaciones idempotentes. Integración: invariantes, idempotencia, rollback | |
 | 3 | **ESLint con reglas de capas** (pendiente de la Etapa 0). Auth y seguridad: primer arranque con contraseña/PIN, argon2id, sesiones, rate limit, guards de `Host`/`Origin`, CSP, LAN opcional, comando `reset-password` | ✅ |
-| 4 | Frontend base: Vite + React + Tailwind, design system, layouts PC/celular, login. **Paleta de metas** (tokens + test automático de distancia contra los colores de estado y de contraste) y **registro de íconos** de metas. Playwright configurado. **E2E: login** | |
+| 4 | Frontend base: Vite + React + Tailwind, design system, layouts PC/celular, login. **Interfaz en español** con traducción de códigos de error (§8.14). **Configuración → Seguridad**: cambiar contraseña/PIN, tiempo de inactividad (15 min / 30 min / 2 h / 8 h), cerrar sesión. **Paleta de metas** (tokens + test automático de distancia contra los colores de estado y de contraste) y **registro de íconos** de metas. Playwright configurado. **E2E: login** | |
 | 5 | Cuentas, saldo inicial, movimientos, corrección por reversión. **E2E: registrar movimiento** | |
 | 6 | Dinero pendiente + préstamo otorgado (acreditar, anular). **E2E: acreditar pendiente** | |
 | 7 | Plazos fijos (constituir, vencer, renovar, anular) + job de vencimientos. **E2E: constituir PF** | |
 | 8 | Objetivos (módulos 01 y 02) **totalmente editables desde la UI**: crear, editar nombre, monto y fechas, reordenar, archivar y desarchivar; selector de color y de ícono; opción "usar el color de la meta en la barra" en Configuración. + cierre mensual + período anual. **E2E: crear y editar una meta** | |
 | 9 | Dashboard con los 3 módulos (tarjetas con el color y el ícono de cada meta) + exportación CSV/XLSX. **E2E: dashboard (CASO 7)** | |
 | 10 | Backups automáticos + restauración + aviso de backup viejo | |
-| 11 | Arranque para no técnicos: lanzador de doble clic, URL de la LAN (con QR) en Configuración, guía de usuario, README de portfolio | |
+| 11 | Arranque para no técnicos: lanzador de doble clic, URL de la LAN (con QR) en Configuración, **acceso directo "Restablecer contraseña de Financial Terminal"**, guía de usuario, README de portfolio | |
 
 ### 8.11 Huecos y riesgos nuevos
 
@@ -1317,3 +1317,22 @@ La PC del usuario es **Windows**. Objetivo: un `.exe` que se ejecute sin instala
 | **Desinstalar** | Borrar el `.exe`. La guía explica dónde están los datos, por si se quieren borrar también |
 
 **Riesgos:** SEA sigue en "active development" y puede cambiar entre versiones de Node; se fija la versión de Node usada para el build. Si SEA fallara en la práctica, la alternativa es distribuir `node.exe` portable más el bundle y un lanzador `.cmd` en un `.zip`, sin instalador.
+
+### 8.14 Idioma, inactividad configurable y restablecer contraseña (2026-11-12)
+
+**Interfaz en español** (Etapa 4 en adelante):
+- Todo texto que ve el usuario está en español: pantallas, botones, validaciones y **mensajes de error**.
+- El servidor responde con **códigos estables** (`INVALID_CREDENTIALS`, `LOCKED`, `INSUFFICIENT_FUNDS`, …) y un mensaje técnico en inglés que el usuario nunca ve.
+- El frontend traduce cada código con un diccionario tipado (`src/web/i18n/errors.ts`). Un test recorre todos los códigos conocidos (los del Finance Core más los del servidor) y falla si alguno no tiene traducción. Un código desconocido muestra un mensaje genérico ("Ocurrió un error inesperado. Probá de nuevo.") y se registra en la consola.
+- Los datos que el usuario carga (nombres de cuentas, metas) se muestran tal cual. Los nombres de las cuentas del sistema se traducen por su rol, no por el nombre guardado en la base.
+- Formato argentino: `Intl.NumberFormat('es-AR')` y `Intl.DateTimeFormat('es-AR')` sobre los importes que vienen como string, sin pasar por `number` para importes grandes.
+
+**Tiempo de inactividad configurable** (Etapa 4, Configuración → Seguridad):
+- Opciones: **15 min, 30 min (por defecto), 2 h, 8 h**. Endpoint `PUT /api/settings/session-idle` con `{ minutes: 15 | 30 | 120 | 480 }`. Cualquier otro valor se rechaza.
+- Se aplica a todas las sesiones a partir de la siguiente request. El vencimiento absoluto de 30 días no cambia.
+
+**Restablecer contraseña con doble clic** (Etapa 11):
+- Junto al `.exe` se distribuye `Restablecer contraseña de Financial Terminal.cmd`, que ejecuta `FinancialTerminal.exe reset-password`.
+- Pide confirmación antes de actuar ("Escribí SI para continuar") y deja la ventana abierta con el resultado.
+- Solo borra la contraseña y las sesiones; los datos financieros no se tocan. La nueva contraseña solo se puede crear desde la misma PC (la creación inicial está restringida a loopback).
+- La guía de usuario lo explica con capturas, y aclara que cualquiera con acceso a la PC puede usarlo: la protección real es la cuenta de Windows del usuario.
