@@ -1,0 +1,110 @@
+import { DomainError } from '../errors';
+import { postBetween, postLoanOut, requireKind } from '../ledger/postings';
+import type { Account, SystemRole, Transaction } from '../ledger/types';
+import type { Money } from '../money/money';
+import type { LocalDate } from '../time/local-date';
+
+export type PendingKind = 'interest' | 'loan_return';
+export type PendingStatus = 'pending' | 'credited' | 'cancelled';
+
+/** Money that already belongs to the patrimony but is not available yet (spec §8). */
+export interface PendingReceivable {
+  readonly id: string;
+  readonly kind: PendingKind;
+  readonly concept: string;
+  readonly amount: Money;
+  readonly status: PendingStatus;
+  readonly recognizedTxId: string;
+  readonly expectedOn?: LocalDate;
+  readonly origin?: string;
+  readonly creditedTxId?: string;
+  readonly creditedOn?: LocalDate;
+  readonly creditedToAccountId?: string;
+}
+
+export interface PendingDetails {
+  readonly pendingId: string;
+  readonly txId: string;
+  readonly bookedOn: LocalDate;
+  readonly concept: string;
+  readonly amount: Money;
+  readonly expectedOn?: LocalDate;
+  readonly origin?: string;
+}
+
+export interface PendingResult {
+  readonly pending: PendingReceivable;
+  readonly transaction: Transaction;
+}
+
+const RECEIVABLE_ROLE: Record<PendingKind, SystemRole> = {
+  interest: 'pending_interest',
+  loan_return: 'pending_loan_return',
+};
+
+export function newPending(kind: PendingKind, details: PendingDetails): PendingReceivable {
+  return Object.freeze({
+    id: details.pendingId,
+    kind,
+    concept: details.concept,
+    amount: details.amount,
+    status: 'pending' as const,
+    recognizedTxId: details.txId,
+    ...(details.expectedOn !== undefined ? { expectedOn: details.expectedOn } : {}),
+    ...(details.origin !== undefined ? { origin: details.origin } : {}),
+  });
+}
+
+/** Interest earned but not paid yet: the patrimony grows now, availability comes later. */
+export function recognizePendingInterest(
+  input: PendingDetails & { readonly receivable: Account; readonly incomeAccount: Account },
+): PendingResult {
+  requireKind(input.receivable, 'receivable', RECEIVABLE_ROLE.interest);
+  requireKind(input.incomeAccount, 'income');
+  const transaction = postBetween(
+    { id: input.txId, bookedOn: input.bookedOn, description: input.concept },
+    'pending_recognition',
+    { debit: input.receivable, credit: input.incomeAccount, amount: input.amount },
+  );
+  return { pending: newPending('interest', input), transaction };
+}
+
+/** Lending moves money from cash to a receivable: the patrimony does not change. */
+export function lendMoney(input: PendingDetails & { readonly from: Account; readonly receivable: Account }): PendingResult {
+  const transaction = postLoanOut({
+    id: input.txId,
+    bookedOn: input.bookedOn,
+    description: input.concept,
+    from: input.from,
+    receivable: input.receivable,
+    amount: input.amount,
+  });
+  return { pending: newPending('loan_return', input), transaction };
+}
+
+/** Crediting moves the amount from the receivable to cash; the patrimony stays intact (CASO 3). */
+export function creditPending(
+  pending: PendingReceivable,
+  input: { readonly txId: string; readonly creditedOn: LocalDate; readonly receivable: Account; readonly to: Account },
+): PendingResult {
+  if (pending.status !== 'pending') {
+    throw new DomainError('PENDING_NOT_OPEN', `Pending ${pending.id} is already ${pending.status}`);
+  }
+  requireKind(input.receivable, 'receivable', RECEIVABLE_ROLE[pending.kind]);
+  requireKind(input.to, 'cash');
+  const transaction = postBetween(
+    { id: input.txId, bookedOn: input.creditedOn, description: pending.concept },
+    'pending_credit',
+    { debit: input.to, credit: input.receivable, amount: pending.amount },
+  );
+  return {
+    pending: Object.freeze({
+      ...pending,
+      status: 'credited' as const,
+      creditedTxId: input.txId,
+      creditedOn: input.creditedOn,
+      creditedToAccountId: input.to.id,
+    }),
+    transaction,
+  };
+}
