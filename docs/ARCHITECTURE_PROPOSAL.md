@@ -1286,3 +1286,34 @@ Todo bajo `/api`, JSON. Los POST que mutan exigen `Idempotency-Key`.
 - El color de la meta se aplica al **ícono, al borde de la tarjeta y a la leyenda**. La barra de progreso mantiene los colores de estado del spec (§4: rojo, amarillo, verde, cian) y los violetas de pendientes.
 - Opción en Configuración, **desactivada por defecto**: "usar el color de la meta en la barra". Con la opción activa, el porcentaje y el estado se muestran siempre en texto ("48,7 % · En curso", "120 % · Superada"), así que no se pierde información. Los segmentos violetas de pendientes **no cambian**: representan composición, no estado.
 - Íconos: set curado de Lucide (`target`, `piggy-bank`, `house`, `car`, `plane`, `graduation-cap`, `heart`, `gift`, `briefcase`, `landmark`, `wallet`, `shield`, `trending-up`, `baby`, `laptop`, `umbrella`). Un test verifica que cada clave exista en `lucide-react`.
+
+### 8.13 Empaquetado para Windows (Etapa 11) — investigado 2026-11-12
+
+La PC del usuario es **Windows**. Objetivo: un `.exe` que se ejecute sin instalar Node.
+
+**Herramienta: Node SEA (Single Executable Application)**, la función oficial de Node (estado: *Stability 1.1, active development*).
+
+- Desde Node 25.5 se genera en un paso con `node --build-sea sea-config.json`.
+- Admite `mainFormat: "module"` y un campo `assets` para embeber archivos, que se leen con `node:sea`.
+- Windows está entre las plataformas que Node prueba en su CI.
+- Es viable **porque el proyecto no tiene dependencias nativas** (ADR 0010): `node:sqlite` y `node:crypto` vienen dentro del binario de Node.
+
+**Pipeline:**
+1. `esbuild` empaqueta el servidor en un solo archivo JS. Vite compila el frontend a `dist/web`.
+2. `sea-config.json`: `main` = el bundle del servidor; `assets` = los archivos de `dist/web`, que el servidor sirve desde `node:sea` y no desde el disco; `useCodeCache: true` para arrancar más rápido.
+3. Build en un runner **`windows-latest`** de GitHub Actions: el code cache solo funciona en la misma plataforma, y ahí mismo se puede probar el `.exe`. El artefacto es `FinancialTerminal.exe` más una guía de usuario en PDF o HTML.
+
+**Experiencia del usuario no técnico:**
+
+| Tema | Diseño |
+|------|--------|
+| **Datos** | `%APPDATA%\FinancialTerminal\` (base, configuración, logs), nunca junto al `.exe`. Reemplazar el `.exe` por una versión nueva no toca los datos. Las migraciones se aplican solas al arrancar |
+| **Arranque** | Doble clic → arranca el servidor en `127.0.0.1:4280` y abre el navegador predeterminado. Si ya está corriendo (puerto ocupado por la misma app), solo abre el navegador: nunca dos instancias sobre la misma base |
+| **Ventana de consola** | Un ejecutable SEA es una app de consola: se ve una ventana negra. Se le muestra un mensaje claro ("Financial Terminal está corriendo. No cierres esta ventana.") y se ofrece arrancar minimizado. Ocultarla del todo (subsistema GUI) dejaría la app sin forma visible de cerrarla; se decide en la etapa |
+| **SmartScreen** | El `.exe` no está firmado (un certificado de firma de código es pago). Windows muestra "Windows protegió su PC". La guía explica, con capturas: **"Más información" → "Ejecutar de todas formas"**, solo la primera vez. Alternativa: clic derecho → Propiedades → "Desbloquear". Algunos antivirus pueden marcar un ejecutable sin firmar: se documenta cómo verificar el SHA-256 publicado junto a cada versión |
+| **Firewall** | Solo cuando el usuario activa el acceso desde el celular, la app escucha en la IP de la LAN y Windows Defender pregunta. La guía indica marcar **solo "Redes privadas"**, nunca "públicas". La red WiFi de la casa tiene que estar configurada como **privada** en Windows; la pantalla de Configuración lo recuerda junto a la URL y el QR |
+| **Iniciar con Windows** | Opción en Configuración, desactivada por defecto. Escribe o borra el valor `FinancialTerminal` en `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` con `reg.exe` (no requiere permisos de administrador). Al arrancar así, no abre el navegador |
+| **Actualizar** | Reemplazar el `.exe`. La base se migra sola, y antes de migrar se hace un backup automático |
+| **Desinstalar** | Borrar el `.exe`. La guía explica dónde están los datos, por si se quieren borrar también |
+
+**Riesgos:** SEA sigue en "active development" y puede cambiar entre versiones de Node; se fija la versión de Node usada para el build. Si SEA fallara en la práctica, la alternativa es distribuir `node.exe` portable más el bundle y un lanzador `.cmd` en un `.zip`, sin instalador.
