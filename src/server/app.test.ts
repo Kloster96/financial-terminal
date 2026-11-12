@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DomainError } from '../core';
 import { createTestDb } from './__fixtures__/db';
 import { createApp } from './app';
+import { createSession } from './auth/sessions';
 import type { Database } from './db/connection';
 import { LedgerIntegrityError } from './db/repositories/ledger';
 import { toErrorResponse } from './errors';
@@ -15,9 +16,13 @@ describe('createApp', () => {
     expect(await res.json()).toEqual({ status: 'ok', schemaVersion: 1 });
   });
 
-  it('answers unknown API routes with a JSON 404', async () => {
-    const app = createApp({ db: createTestDb() });
-    const res = await app.request('/api/nope');
+  it('hides which API routes exist until signed in, then answers unknown ones with a JSON 404', async () => {
+    const db = createTestDb();
+    const app = createApp({ db });
+    expect((await app.request('/api/nope')).status).toBe(401);
+
+    const token = createSession(db, { now: new Date() });
+    const res = await app.request('/api/nope', { headers: { Cookie: `ft_session=${token}` } });
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: { code: 'NOT_FOUND', message: 'Not found' } });
   });

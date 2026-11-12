@@ -1,31 +1,54 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { Database } from './db/connection';
+import { getSettings } from './db/repositories/settings';
 import { toErrorResponse } from './errors';
+import { HttpError } from './http/errors';
+import { hostGuard, originGuard, securityHeaders } from './http/security';
+import { requireSession, type AppEnv } from './http/session';
+import { authRoutes } from './routes/auth';
+import { systemRoutes, type NetworkDeps } from './routes/system';
 
 export interface AppDeps {
   readonly db: Database;
+  readonly now?: () => Date;
+  readonly network?: NetworkDeps & {
+    /** True when the TCP peer is this PC (127.0.0.1 / ::1). Defaults to false: setup is refused. */
+    readonly isLoopbackRequest?: (c: Context) => boolean;
+  };
 }
 
-/** Composes the HTTP app. Kept free of I/O setup so tests can drive it with `app.request()`. */
-export function createApp({ db }: AppDeps): Hono {
-  const app = new Hono();
-  const api = new Hono();
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
+/** Composes the HTTP app. Kept free of I/O setup so tests can drive it with `app.request()`. */
+export function createApp({ db, now = () => new Date(), network }: AppDeps): Hono<AppEnv> {
+  const net = { port: 4280, lanAddresses: () => [], isLoopbackRequest: () => false, ...network };
+  const allowedHosts = () => new Set([...LOCAL_HOSTS, ...(getSettings(db).lanEnabled ? net.lanAddresses() : [])]);
+
+  const app = new Hono<AppEnv>();
+  app.use('*', securityHeaders());
+  app.use('*', hostGuard(allowedHosts));
+  app.use('/api/*', originGuard());
+
+  const api = new Hono<AppEnv>();
+  // Public routes first: Hono runs middleware and handlers in registration order.
   api.get('/health', (c) => {
     const { user_version } = db.prepare('PRAGMA user_version').get() as { user_version: bigint };
     return c.json({ status: 'ok', schemaVersion: Number(user_version) });
   });
+  api.route('/auth', authRoutes({ db, now, isLoopbackRequest: net.isLoopbackRequest }));
+
+  api.use('*', requireSession(db, now));
+  api.route('/', systemRoutes(db, now, net));
 
   app.route('/api', api);
   // Hono ignores notFound on mounted sub-apps, so the API 404 lives on the root app.
-  app.notFound((c) =>
-    c.req.path.startsWith('/api/')
-      ? c.json({ error: { code: 'NOT_FOUND', message: 'Not found' } }, 404)
-      : c.text('Not found', 404),
-  );
+  app.notFound((c) => {
+    if (c.req.path.startsWith('/api/')) throw new HttpError(404, 'NOT_FOUND', 'Not found');
+    return c.text('Not found', 404);
+  });
   app.onError((error, c) => {
-    const { status, body } = toErrorResponse(error);
-    return c.json(body, status);
+    const { status, body, headers } = toErrorResponse(error);
+    return c.json(body, status, headers);
   });
   return app;
 }
