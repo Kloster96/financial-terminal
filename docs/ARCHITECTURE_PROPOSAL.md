@@ -948,7 +948,9 @@ Objetivo: que un usuario real empiece a cargar sus datos. Decisiones aprobadas: 
 
 **Entra en v1**: autenticación, cuentas, saldo inicial, movimientos (ingreso, egreso, transferencia, préstamo otorgado, corrección por reversión), plazos fijos (constituir, vencer, renovar), dinero pendiente (reconocer y acreditar), objetivos patrimoniales y secundarios (incluido el ahorro mensual con cierre de mes), período anual 2026 y dashboard con los 3 módulos.
 
-**Queda para después de v1**: registro offline con outbox, proyecciones, exportaciones, WebAuthn, PIN y cifrado local, otras inversiones (FCI, acciones, bonos, dólares, cripto), cotizaciones y multimoneda, traslado de superávits, reportes.
+**También entra en v1** (adelantado por la restricción de infraestructura gratuita, §7.10): exportación CSV/XLSX de movimientos y saldos, y backup semanal cifrado.
+
+**Queda para después de v1**: registro offline con outbox, proyecciones, exportación PDF y reportes completos, WebAuthn, PIN y cifrado local, otras inversiones (FCI, acciones, bonos, dólares, cripto), cotizaciones y multimoneda, traslado de superávits, reportes.
 
 ### 7.2 Offline en v1
 
@@ -977,8 +979,8 @@ Diferidas: `surplus_credits`, `investment_valuations`, `exchange_rates`, `projec
 | 5 | Dinero pendiente + préstamo otorgado. **E2E: acreditar pendiente.** | |
 | 6 | Plazos fijos (constituir, vencer, renovar; vencimientos con pg_cron). **E2E: constituir plazo fijo.** | |
 | 7 | Objetivos (módulos 01 y 02, cierre mensual) + período anual | |
-| 8 | Dashboard con los 3 módulos sobre datos reales. **E2E: ver el dashboard** (mismos importes en PC y celular, sin scroll horizontal = CASO 7). | |
-| 9 | Endurecimiento y salida: TOTP opcional, CSP/HSTS, logout global, borrado de datos locales al cerrar sesión, PWA instalable. **Deploy de producción** (alta manual de usuarios). **Modo demo** completo y su deploy separado. **README de portfolio** final. | |
+| 8 | Dashboard con los 3 módulos sobre datos reales. **E2E: ver el dashboard** (mismos importes en PC y celular, sin scroll horizontal = CASO 7). **Exportación CSV/XLSX** de movimientos y saldos, generada en el navegador. | |
+| 9 | Endurecimiento y salida: TOTP opcional, CSP/HSTS, logout global, borrado de datos locales al cerrar sesión, PWA instalable. **Deploy de producción** (alta manual de usuarios). **Job diario** (anti-pausa + mantenimiento) y **backup semanal cifrado** con su runbook de restauración, ambos antes de cargar datos reales. **Modo demo** completo y su deploy separado. **README de portfolio** final. | |
 
 ### 7.6 CI (Etapa 0, ampliado en 2 y 3)
 
@@ -1014,3 +1016,46 @@ Diferidas: `surplus_credits`, `investment_valuations`, `exchange_rates`, `projec
 
 - `docs/adr/` en formato Nygard (Contexto, Decisión, Consecuencias), un archivo por decisión, numerado e inmutable: si una decisión cambia, se escribe un ADR nuevo que reemplaza al anterior.
 - `README.md` orientado a portfolio: qué problema resuelve, link a la demo, capturas en PC y celular, diagrama de arquitectura, decisiones destacadas (con link a cada ADR), cómo correrlo localmente, estrategia de testing y estado del proyecto.
+
+### 7.10 Infraestructura 100 % gratuita (aprobado 2026-11-12) — ver [ADR 0009](adr/0009-free-tier-infrastructure.md)
+
+**Restricción:** Vercel Hobby + Supabase Free (2 proyectos: prod y demo). Ninguna función de plan pago.
+
+**Límites verificados (2026-11-12)** en la página de precios y la documentación de Supabase:
+
+| Límite del plan Free | Consecuencia en el diseño |
+|----------------------|---------------------------|
+| Máximo 2 proyectos activos | Prod y demo ocupan los dos. No hay staging en la nube: las migraciones se validan en Supabase local y en CI |
+| Pausa tras 1 semana de baja "actividad de usuario sobre la base". La documentación no dice que pg_cron cuente | Job diario **externo** que hace una consulta real (abajo) |
+| Proyecto pausado: se puede restaurar hasta 1 año después | Igual se evita la pausa: la app quedaría caída hasta restaurarla a mano |
+| Backups automáticos: **no incluidos**. Supabase recomienda que los proyectos Free exporten por su cuenta | Backup semanal propio + exportación desde la app |
+| PITR y add-on IPv4: solo planes pagos | No se usan |
+| Conexión directa solo por IPv6; GitHub Actions solo tiene IPv4 | Desde CI se conecta por el **session pooler** (IPv4, puerto 5432) |
+| Base de 500 MB, 5 GB de egress, logs de 1 día | Muy por encima del uso de una persona. Los logs de 1 día obligan a que los jobs reporten afuera (healthcheck) |
+| pg_cron: la documentación no aclara si está disponible en Free | Se usa solo como disparador redundante, si existe (verificar en la Etapa 2) |
+| Sign-in anónimo: incluido en Free | El modo demo (ADR 0008) funciona sin pagar |
+
+**Job diario** (`.github/workflows/daily.yml`, prod y demo):
+1. Se conecta por el session pooler con un rol de mínimo privilegio, `ops_runner`, que solo puede ejecutar `private.daily_tick()`.
+2. `daily_tick()` es idempotente: registra un latido en `ops_heartbeats`, ejecuta el cierre mensual pendiente y procesa los vencimientos de plazos fijos. Así ningún mantenimiento depende de pg_cron.
+3. Si pg_cron está disponible, también llama a `daily_tick()`. Dos disparadores no duplican nada.
+4. Al terminar, avisa a un healthcheck externo gratuito (dead-man's switch). Si no llega el aviso, manda un email.
+
+**Backup semanal** (`.github/workflows/backup.yml`, solo prod):
+1. `pg_dump` con cliente PostgreSQL de la misma versión mayor que el servidor (fijada, no la del runner), por el session pooler.
+2. Contenido: datos de `public` y los usuarios de `auth`. El esquema sale de las migraciones versionadas.
+3. Cifrado con **age** usando una clave pública guardada en el repo. La **clave privada nunca está en GitHub**: la guarda el dueño, offline y en dos lugares. Aunque comprometan el repo o los secrets, los backups no se pueden descifrar.
+4. Se sube como artifact de Actions con retención de 90 días (unos 13 backups). En un repo público los artifacts son descargables, pero están cifrados.
+5. Restauración documentada en `docs/runbooks/restore-backup.md`, con un simulacro manual trimestral contra Supabase local. El simulacro no se automatiza porque requeriría la clave privada en CI.
+
+**Exportación desde la app** (Etapa 8): CSV y XLSX de movimientos y saldos, generados en el navegador. No dependen de GitHub y sirven como segunda copia en manos del usuario.
+
+**Riesgos y mitigaciones**
+
+| Riesgo | Mitigación |
+|--------|------------|
+| GitHub desactiva en silencio los workflows programados de un repo **público** tras 60 días sin actividad: el job diario y el backup se cortarían juntos | Healthcheck externo con alerta por email; runbook para reactivarlos (`gh workflow enable`); Supabase además avisa por email antes de pausar |
+| `pg_dump` por pooler: Supabase recomienda la conexión directa para dumps | El session pooler admite estado de sesión; se valida en la Etapa 9 con una restauración completa antes de cargar datos reales |
+| El backup necesita la contraseña del rol `postgres` (leer `auth.users` lo exige) | Secret en un GitHub Environment `production` restringido a la rama `main`; el job diario usa `ops_runner`, no `postgres` |
+| El SMTP integrado de Supabase tiene límites bajos de envío | Alcanza para dar de alta pocos usuarios a mano; si hiciera falta más, usar SMTP propio con un proveedor de capa gratuita |
+| El paquete `xlsx` de npm está desactualizado (la versión vigente de SheetJS se distribuye fuera de npm) | Elegir la librería XLSX en la Etapa 8 con `npm audit` limpio como condición; CSV no necesita dependencias |

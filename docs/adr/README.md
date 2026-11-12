@@ -12,3 +12,4 @@ Formato Nygard: Contexto, Decisión, Consecuencias. Los ADR aceptados no se edit
 | [0006](0006-csp-over-token-relocation.md) | CSP estricta en lugar de mover tokens fuera de localStorage | Aceptado |
 | [0007](0007-ars-only-v1.md) | v1 monomoneda (ARS) | Aceptado |
 | [0008](0008-isolated-demo-environment.md) | Demo aislada con usuarios anónimos | Aceptado |
+| [0009](0009-free-tier-infrastructure.md) | Planes gratuitos: anti-pausa y backups propios | Aceptado |
