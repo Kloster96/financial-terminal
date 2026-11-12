@@ -48,6 +48,11 @@ export function updateCredential(
   );
 }
 
+/** Returns whether a user existed. */
+export function deleteUser(db: Database): boolean {
+  return db.prepare('DELETE FROM app_user WHERE id = 1').run().changes > 0;
+}
+
 export function setLoginFailures(db: Database, failedAttempts: number, lockedUntil: Date | null): void {
   db.prepare('UPDATE app_user SET failed_attempts = ?, locked_until = ? WHERE id = 1').run(
     failedAttempts,

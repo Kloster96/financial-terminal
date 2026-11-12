@@ -1,0 +1,48 @@
+import type { NetworkInterfaceInfo } from 'node:os';
+import { posix, win32 } from 'node:path';
+
+export const APP_DIR_NAME = 'FinancialTerminal';
+export const DB_FILE_NAME = 'financial-terminal.db';
+export const DEFAULT_PORT = 4280;
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+/**
+ * Data lives in the user's profile, never next to the executable (§8.13), so replacing or
+ * deleting the app never touches the database.
+ */
+export function resolveDataDir(platform: NodeJS.Platform, env: Env, home: string): string {
+  if (env.FT_DATA_DIR) return env.FT_DATA_DIR;
+  if (platform === 'win32') {
+    return win32.join(env.APPDATA ?? win32.join(home, 'AppData', 'Roaming'), APP_DIR_NAME);
+  }
+  if (platform === 'darwin') {
+    return posix.join(home, 'Library', 'Application Support', APP_DIR_NAME);
+  }
+  return posix.join(env.XDG_DATA_HOME ?? posix.join(home, '.local', 'share'), APP_DIR_NAME);
+}
+
+export function parsePort(env: Env): number {
+  if (env.FT_PORT === undefined) return DEFAULT_PORT;
+  const port = Number(env.FT_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`FT_PORT must be an integer between 1 and 65535, got "${env.FT_PORT}"`);
+  }
+  return port;
+}
+
+/** IPv4 addresses a phone on the same Wi-Fi can reach (no loopback, no 169.254 link-local). */
+export function lanAddresses(interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>): string[] {
+  return Object.values(interfaces)
+    .flatMap((infos) => infos ?? [])
+    .filter((info) => info.family === 'IPv4' && !info.internal && !info.address.startsWith('169.254.'))
+    .map((info) => info.address);
+}
+
+export function isLoopbackAddress(address: string | undefined): boolean {
+  if (!address) return false;
+  return address === '::1' || address.startsWith('127.') || address.startsWith('::ffff:127.');
+}
+
+/** Localhost only by default; the LAN is opt-in from Settings (ADR 0013). */
+export const listenHostname = (lanEnabled: boolean): string => (lanEnabled ? '0.0.0.0' : '127.0.0.1');

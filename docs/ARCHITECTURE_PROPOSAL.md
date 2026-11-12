@@ -1243,10 +1243,10 @@ Todo bajo `/api`, JSON. Los POST que mutan exigen `Idempotency-Key`.
 
 | Etapa | Contenido | Estado |
 |-------|-----------|--------|
-| 0 | Cimientos: repo, TS strict, Vitest, CI, Dependabot, ADRs. Pendiente: ESLint con reglas de dependencias | Parcial |
+| 0 | Cimientos: repo, TS strict, Vitest, CI, Dependabot, ADRs (ESLint se completó en la Etapa 3) | ✅ |
 | 1 | Finance Core + casos 1–5 + correcciones de la revisión | ✅ |
-| 2 | Servidor y base: Hono, conexión `node:sqlite` (pragmas, bigint), migrador, esquema de 20 tablas (incluye `color_key`, `icon`, `sort_order`, `archived_at` en metas y `goal_bar_color_mode` en settings, para no migrar después), repositorios, servicio de operaciones idempotentes. Integración: invariantes, idempotencia, rollback | |
-| 3 | **ESLint con reglas de capas** (pendiente de la Etapa 0). Auth y seguridad: primer arranque con contraseña/PIN, argon2id, sesiones, rate limit, guards de `Host`/`Origin`, CSP, LAN opcional, comando `reset-password` | |
+| 2 ✅ | Servidor y base: Hono, conexión `node:sqlite` (pragmas, bigint), migrador, esquema de 20 tablas (incluye `color_key`, `icon`, `sort_order`, `archived_at` en metas y `goal_bar_color_mode` en settings, para no migrar después), repositorios, servicio de operaciones idempotentes. Integración: invariantes, idempotencia, rollback | |
+| 3 | **ESLint con reglas de capas** (pendiente de la Etapa 0). Auth y seguridad: primer arranque con contraseña/PIN, argon2id, sesiones, rate limit, guards de `Host`/`Origin`, CSP, LAN opcional, comando `reset-password` | ✅ |
 | 4 | Frontend base: Vite + React + Tailwind, design system, layouts PC/celular, login. **Paleta de metas** (tokens + test automático de distancia contra los colores de estado y de contraste) y **registro de íconos** de metas. Playwright configurado. **E2E: login** | |
 | 5 | Cuentas, saldo inicial, movimientos, corrección por reversión. **E2E: registrar movimiento** | |
 | 6 | Dinero pendiente + préstamo otorgado (acreditar, anular). **E2E: acreditar pendiente** | |
