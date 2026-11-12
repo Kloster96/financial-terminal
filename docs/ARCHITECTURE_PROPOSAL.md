@@ -1156,7 +1156,7 @@ Convenciones: `STRICT`; ids `TEXT` (UUID generado en el cliente en las entidades
 
 | Grupo | Tabla | Columnas clave y restricciones |
 |-------|-------|--------------------------------|
-| Sistema | `app_settings` | fila única (`id = 1`): `timezone`, `base_currency`, `display_currency`, `backup_dir`, `backup_keep` (N), `lan_enabled`, `session_idle_minutes` |
+| Sistema | `app_settings` | fila única (`id = 1`): `timezone`, `base_currency`, `display_currency`, `backup_dir`, `backup_keep` (N), `lan_enabled`, `session_idle_minutes`, `goal_bar_color_mode` (`status` por defecto / `goal`) |
 | | `app_user` | fila única: `password_hash` (argon2id, formato PHC), `failed_attempts`, `locked_until`, `created_at` |
 | | `sessions` | `token_hash` PK (SHA-256 del token; el token en claro solo vive en la cookie), `created_at`, `last_seen_at`, `expires_at`, `user_agent` |
 | | `operations` | `op_id` PK, `kind`, `request_hash`, `status` (`applied`/`rejected`), `response` JSON, `created_at`. Mismo `op_id` con distinto payload → 409 |
@@ -1171,7 +1171,7 @@ Convenciones: `STRICT`; ids `TEXT` (UUID generado en el cliente en las entidades
 | Inversiones | `investments` | `account_id` UNIQUE, `asset_category`, `name`, `status`, `opened_on`, `closed_on` |
 | | `fixed_deposits` | `investment_id` PK, `institution`, `principal_minor`, `currency`, `tna` TEXT, `term_days`, `day_count_basis` (360/365), `rounding_mode`, `constituted_on`, `matures_on`, `estimated_interest_minor`, `status`, `renewal_mode`, `renewed_from_id` UNIQUE, `constitution_tx_id`, `closing_tx_id` UNIQUE |
 | Pendientes | `pending_receivables` | `kind` (`interest`/`loan_return`), `concept`, `amount_minor` > 0, `currency`, `expected_on`, `origin`, `status`, `recognized_tx_id`, `credited_tx_id` UNIQUE, `credited_on`, `credited_to_account_id` |
-| Objetivos | `financial_goals` | `module`, `recurrence`, `name`, `target_minor`, `currency`, `starts_on`, `ends_on`, `sort_order`, `is_archived` |
+| Objetivos | `financial_goals` | `module`, `recurrence`, `name`, `target_minor`, `currency`, `starts_on`, `ends_on`, `sort_order`, `archived_at` (NULL = activa), `color_key` (NULL = neutro), `icon` (NULL = `target`). `color_key` e `icon` guardan **claves**, no hex ni SVG, y se validan en la app, no con `CHECK` (ADR 0016) |
 | | `goal_periods` | `goal_id`, `period_start`, `period_end`, `target_minor` (congelado), `status`; `UNIQUE (goal_id, period_start)` |
 | | `goal_contributions` | `period_id`, `amount_minor` ≠ 0, `contributed_on`, `source`, `transaction_id`, `reverses_id` UNIQUE |
 | Historia | `monthly_snapshots` | `month` UNIQUE (día 1), totales por componente, `fx_rates_used` JSON; `CHECK` de que el total = suma de componentes |
@@ -1201,7 +1201,7 @@ Todo bajo `/api`, JSON. Los POST que mutan exigen `Idempotency-Key`.
 | Movimientos | `GET /transactions` (filtros + paginación), `POST /transactions/opening-balance` · `/income` · `/expense` · `/transfer` · `/:id/reverse` |
 | Pendientes | `GET /pending`, `POST /pending/loans`, `POST /pending/interest`, `POST /pending/:id/credit`, `POST /pending/:id/void` |
 | Plazos fijos | `GET /fixed-deposits`, `POST /fixed-deposits`, `POST /fixed-deposits/:id/mature` · `/renew` · `/void` |
-| Objetivos | `GET/POST /goals`, `PATCH /goals/:id`, `POST /goals/periods/:id/contributions`, `POST /goals/contributions/:id/reverse` |
+| Objetivos | `GET/POST /goals`, `PATCH /goals/:id` (nombre, monto, fechas, color, ícono), `POST /goals/reorder` (lista ordenada de ids), `POST /goals/:id/archive` · `/unarchive`, `POST /goals/periods/:id/contributions`, `POST /goals/contributions/:id/reverse` |
 | Año | `GET/POST /annual-periods`, `POST /annual-periods/:year/close` |
 | Dashboard | `GET /dashboard` (patrimonio, barras, metas, evolución anual, ya calculados) |
 | Exportación | `GET /export/movements.csv` · `.xlsx`, `GET /export/balances.csv` · `.xlsx` |
@@ -1245,14 +1245,14 @@ Todo bajo `/api`, JSON. Los POST que mutan exigen `Idempotency-Key`.
 |-------|-----------|--------|
 | 0 | Cimientos: repo, TS strict, Vitest, CI, Dependabot, ADRs. Pendiente: ESLint con reglas de dependencias | Parcial |
 | 1 | Finance Core + casos 1–5 + correcciones de la revisión | ✅ |
-| 2 | Servidor y base: Hono, conexión `node:sqlite` (pragmas, bigint), migrador, esquema de 20 tablas, repositorios, servicio de operaciones idempotentes. Integración: invariantes, idempotencia, rollback | |
+| 2 | Servidor y base: Hono, conexión `node:sqlite` (pragmas, bigint), migrador, esquema de 20 tablas (incluye `color_key`, `icon`, `sort_order`, `archived_at` en metas y `goal_bar_color_mode` en settings, para no migrar después), repositorios, servicio de operaciones idempotentes. Integración: invariantes, idempotencia, rollback | |
 | 3 | Auth y seguridad: primer arranque con contraseña/PIN, argon2id, sesiones, rate limit, guards de `Host`/`Origin`, CSP, LAN opcional | |
-| 4 | Frontend base: Vite + React + Tailwind, design system, layouts PC/celular, login. Playwright configurado. **E2E: login** | |
+| 4 | Frontend base: Vite + React + Tailwind, design system, layouts PC/celular, login. **Paleta de metas** (tokens + test automático de distancia contra los colores de estado y de contraste) y **registro de íconos** de metas. Playwright configurado. **E2E: login** | |
 | 5 | Cuentas, saldo inicial, movimientos, corrección por reversión. **E2E: registrar movimiento** | |
 | 6 | Dinero pendiente + préstamo otorgado (acreditar, anular). **E2E: acreditar pendiente** | |
 | 7 | Plazos fijos (constituir, vencer, renovar, anular) + job de vencimientos. **E2E: constituir PF** | |
-| 8 | Objetivos (módulos 01 y 02) + cierre mensual + período anual | |
-| 9 | Dashboard con los 3 módulos + exportación CSV/XLSX. **E2E: dashboard (CASO 7)** | |
+| 8 | Objetivos (módulos 01 y 02) **totalmente editables desde la UI**: crear, editar nombre, monto y fechas, reordenar, archivar y desarchivar; selector de color y de ícono; opción "usar el color de la meta en la barra" en Configuración. + cierre mensual + período anual. **E2E: crear y editar una meta** | |
+| 9 | Dashboard con los 3 módulos (tarjetas con el color y el ícono de cada meta) + exportación CSV/XLSX. **E2E: dashboard (CASO 7)** | |
 | 10 | Backups automáticos + restauración + aviso de backup viejo | |
 | 11 | Arranque para no técnicos: lanzador de doble clic, URL de la LAN (con QR) en Configuración, guía de usuario, README de portfolio | |
 
@@ -1267,3 +1267,22 @@ Todo bajo `/api`, JSON. Los POST que mutan exigen `Idempotency-Key`.
 | 30 | Zona horaria | Viene de `app_settings`, no del reloj del proceso, para que el cierre mensual no dependa de la configuración del SO |
 | 31 | Requisitos del spec que se caen | Multiusuario, offline, PWA en celular, TOTP/WebAuthn, deploy en la nube. Quedan registrados aquí como fuera de alcance |
 | 32 | Contraseña olvidada | Sin email no hay recuperación. Comando local `reset-password` (requiere acceso a la PC, que es la barrera real) documentado en la guía |
+
+### 8.12 Metas editables con color e ícono (2026-11-12) — ver [ADR 0016](adr/0016-goal-identity-colors-vs-status-colors.md)
+
+**Edición** (patrimoniales y secundarias):
+
+| Acción | Regla |
+|--------|-------|
+| Crear | Nombre, monto, módulo, recurrencia (secundarias), fechas, color e ícono opcionales. Una meta temporal nace con su único período; una mensual, con el período del mes en curso |
+| Editar nombre, color o ícono | Libre: no afecta números ni historia |
+| Editar monto | Afecta a la meta y a su período **abierto**. Los períodos cerrados conservan su `target_minor` congelado: la historia no se reescribe |
+| Editar fechas | Solo si ningún aporte del período queda fuera del nuevo rango; si no, se rechaza con un mensaje que lo explica |
+| Reordenar | `POST /goals/reorder` con la lista completa de ids del módulo, idempotente. En PC: arrastrar; en celular: botones subir/bajar (arrastrar en pantallas táctiles es poco accesible) |
+| Archivar / desarchivar | `archived_at` con fecha. Una meta archivada desaparece del dashboard, deja de generar períodos mensuales y conserva todo su historial. No hay borrado |
+
+**Color e ícono:**
+- Se guardan **claves** (`color_key`, `icon`), nunca hex ni SVG. Cambiar un hex de la paleta no requiere migrar datos, y una clave desconocida cae en el color neutro sin romper la UI.
+- El color de la meta se aplica al **ícono, al borde de la tarjeta y a la leyenda**. La barra de progreso mantiene los colores de estado del spec (§4: rojo, amarillo, verde, cian) y los violetas de pendientes.
+- Opción en Configuración, **desactivada por defecto**: "usar el color de la meta en la barra". Con la opción activa, el porcentaje y el estado se muestran siempre en texto ("48,7 % · En curso", "120 % · Superada"), así que no se pierde información. Los segmentos violetas de pendientes **no cambian**: representan composición, no estado.
+- Íconos: set curado de Lucide (`target`, `piggy-bank`, `house`, `car`, `plane`, `graduation-cap`, `heart`, `gift`, `briefcase`, `landmark`, `wallet`, `shield`, `trending-up`, `baby`, `laptop`, `umbrella`). Un test verifica que cada clave exista en `lucide-react`.

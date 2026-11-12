@@ -15,6 +15,7 @@ Formato Nygard: Contexto, Decisión, Consecuencias. Los ADR aceptados no se edit
 | [0013](0013-single-user-auth-with-session-cookie.md) | Autenticación monousuario con argon2id y cookie httpOnly |
 | [0014](0014-money-storage-in-sqlite.md) | Almacenamiento de dinero y decimales en SQLite |
 | [0015](0015-daily-database-backup-to-folder.md) | Backup diario del archivo .db a una carpeta configurable |
+| [0016](0016-goal-identity-colors-vs-status-colors.md) | Colores de identidad de meta vs colores de estado |
 
 ## Reemplazados
 
