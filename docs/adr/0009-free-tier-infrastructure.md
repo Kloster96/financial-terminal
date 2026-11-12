@@ -1,6 +1,6 @@
 # 0009. Infraestructura en planes gratuitos: anti-pausa y backups propios
 
-- Estado: Aceptado
+- Estado: Reemplazado por [0010](0010-local-single-user-architecture.md) y [0015](0015-daily-database-backup-to-folder.md)
 - Fecha: 2026-11-12
 
 ## Contexto

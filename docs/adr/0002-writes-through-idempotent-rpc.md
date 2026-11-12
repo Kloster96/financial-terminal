@@ -1,6 +1,6 @@
 # 0002. Escrituras solo vía RPC idempotentes
 
-- Estado: Aceptado
+- Estado: Reemplazado por [0011](0011-sqlite-transactions-with-idempotency-keys.md)
 - Fecha: 2026-11-11
 
 ## Contexto

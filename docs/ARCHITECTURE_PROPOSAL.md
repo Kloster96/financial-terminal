@@ -942,6 +942,8 @@ El orden del §17 se reordena (ver [HUECO-1], [HUECO-2], [HUECO-3]). Cada etapa 
 
 ## 7. Alcance v1 (aprobado 2026-11-11)
 
+> **Reemplazado por §8 (2026-11-12).** El proyecto pasó a ser local y monousuario. Se conserva como registro histórico. Las secciones 1.2 (A3–A6, A13), 3 (SQL de PostgreSQL y RLS) y 4.6 siguen siendo válidas solo en lo que §8 no contradiga.
+
 Objetivo: que un usuario real empiece a cargar sus datos. Decisiones aprobadas: reordenamiento de etapas, interés de PF solo al vencimiento ([HUECO-4]), cantidad aparte para activos fraccionarios ([HUECO-5]), CSP estricta en lugar de mover tokens fuera de localStorage ([HUECO-7]).
 
 ### 7.1 Funcionalidad
@@ -1059,3 +1061,209 @@ Diferidas: `surplus_credits`, `investment_valuations`, `exchange_rates`, `projec
 | El backup necesita la contraseña del rol `postgres` (leer `auth.users` lo exige) | Secret en un GitHub Environment `production` restringido a la rama `main`; el job diario usa `ops_runner`, no `postgres` |
 | El SMTP integrado de Supabase tiene límites bajos de envío | Alcanza para dar de alta pocos usuarios a mano; si hiciera falta más, usar SMTP propio con un proveedor de capa gratuita |
 | El paquete `xlsx` de npm está desactualizado (la versión vigente de SheetJS se distribuye fuera de npm) | Elegir la librería XLSX en la Etapa 8 con `npm audit` limpio como condición; CSV no necesita dependencias |
+
+---
+
+## 8. Arquitectura local monousuario (2026-11-12) — vigente
+
+### 8.1 Qué cambia
+
+El proyecto pasa a ser **personal y local**: un solo usuario, una PC que hace de servidor y, a veces, el celular por la WiFi de la casa.
+
+| Se mantiene | Se elimina |
+|-------------|------------|
+| Finance Core (`src/core`) sin cambios | Supabase, PostgreSQL, RLS, pg_cron |
+| Libro mayor de doble entrada (ADR 0001) | Modo demo y deploy en Vercel |
+| Dinero exacto en unidades menores (ADR 0004 → 0014) | TOTP, WebAuthn |
+| Interés de PF al vencimiento (ADR 0005), ARS-only (ADR 0007) | Réplica offline y outbox |
+| Frontend React + Vite + Tailwind responsive | Job anti-pausa y backup por GitHub Actions |
+| Operaciones idempotentes con `op_id` | `user_id` en las tablas (hay un solo usuario) |
+
+ADRs nuevos: 0010 a 0015. Reemplazan a 0002, 0003, 0004, 0006, 0008 y 0009.
+
+### 8.2 Vista general
+
+```
+┌──────────── PC del usuario ─────────────────────────────────────────────┐
+│  Un solo proceso Node (≥ 26 LTS)                                        │
+│  ┌───────────────────────────────────────────────────────────────────┐  │
+│  │ Hono                                                              │  │
+│  │  /            → frontend compilado (dist/web)                     │  │
+│  │  /api/*       → auth (cookie httpOnly) → routes → services        │  │
+│  │                                   │                               │  │
+│  │                 services: Finance Core (src/core) + repositorios  │  │
+│  │                 dentro de UNA transacción SQLite (BEGIN IMMEDIATE)│  │
+│  │  jobs: al iniciar + cada 24 h → cierre mensual, vencimientos PF,  │  │
+│  │        backup .db                                                 │  │
+│  └───────────────────────────────┬───────────────────────────────────┘  │
+│                    node:sqlite   │                                      │
+│        <datos>/financial-terminal.db (WAL)   ──backup──► carpeta        │
+│                                                          (Drive/OneDrive)│
+└──────────────▲────────────────────────────────────▲─────────────────────┘
+               │ http://localhost:4280              │ http://192.168.x.y:4280
+           navegador PC                        celular (misma WiFi, opcional)
+```
+
+### 8.3 Decisiones técnicas
+
+| # | Decisión | Por qué |
+|---|----------|---------|
+| L1 | **Hono** + `@hono/node-server` | API con Request/Response estándar; los tests llaman a `app.request()` sin levantar un puerto; middleware de cookies y headers incluido. |
+| L2 | **`node:sqlite`** (incluido en Node, release candidate desde v25.7) en lugar de better-sqlite3 | Sin compilación nativa: instalar en la PC de alguien no técnico no requiere herramientas de build, y habilita un ejecutable único a futuro. |
+| L3 | **argon2id de `node:crypto`** (desde v24.7.0) con parámetros OWASP (19 MiB, 2 pasadas, paralelismo 1) | Cumple "argon2" sin dependencias nativas. Medido: ~24 ms por hash en esta Mac. |
+| L4 | **SQL a mano + migrador propio** (`PRAGMA user_version` + archivos `NNN_*.sql`), sin ORM | El esquema es pequeño y las restricciones de integridad viven en SQL; un ORM agregaría una capa sin beneficio. |
+| L5 | Tablas **`STRICT`**; importes en `INTEGER`; **decimales (tasas, cantidades) en `TEXT`** | En SQLite, `NUMERIC` convierte `'0.35'` a punto flotante. `STRICT` + `TEXT` lo impide (ADR 0014). |
+| L6 | Lectura de enteros como `bigint` (`setReadBigInts(true)`) | Los importes llegan al Finance Core sin pasar por `number`. |
+| L7 | Por conexión: `foreign_keys = ON`, `journal_mode = WAL`, `busy_timeout`, `synchronous = NORMAL` | SQLite trae las FK **desactivadas** por defecto; WAL permite leer mientras se escribe. |
+| L8 | Un solo proceso sirve API y frontend en el mismo origen | Sin CORS; la cookie es `SameSite=Strict`. |
+| L9 | Idempotencia: header `Idempotency-Key` (= `op_id`, UUID del cliente) en todo POST que muta | Doble toque en el celular o reintento de red → un solo movimiento (reinterpretación del CASO 6). |
+| L10 | Jobs al iniciar y cada 24 h (cierre mensual, vencimientos de PF, backup), todos idempotentes | Reemplaza a pg_cron. La app solo corre con la PC prendida: lo pendiente se recupera al iniciar. |
+| L11 | Datos en la carpeta de datos del usuario del SO (`%APPDATA%`, `~/Library/Application Support`, `~/.local/share`), nunca dentro de la carpeta de la app | Actualizar o reinstalar la app no puede borrar la base. |
+| L12 | Validación con **Zod** compartida entre cliente y servidor (`src/shared`) | Una sola definición de cada payload. |
+
+### 8.4 Estructura de carpetas
+
+```
+src/
+├── core/                 # Finance Core — sin cambios
+├── shared/               # schemas Zod + tipos de la API (cliente y servidor)
+├── server/
+│   ├── main.ts           # arranque: config, migraciones, jobs, listen
+│   ├── app.ts            # composición Hono (testeable con app.request)
+│   ├── config.ts         # puerto, carpeta de datos, LAN on/off, backups
+│   ├── db/
+│   │   ├── connection.ts # pragmas, bigint
+│   │   ├── migrate.ts
+│   │   ├── migrations/   # 001_initial.sql, ...
+│   │   └── repositories/ # accounts, ledger, pending, deposits, goals, ...
+│   ├── services/         # casos de uso: core + repos en una transacción
+│   ├── routes/           # HTTP → schema → service → JSON
+│   ├── auth/             # hash, sesiones, rate limit, guards Host/Origin
+│   ├── jobs/             # daily: rollover, maturities, backup
+│   └── backup/
+└── web/                  # React (features/, ui/, app/) — estructura de §2
+scripts/                  # lanzadores de doble clic por SO
+tests/
+├── integration/          # Vitest + SQLite :memory: vía app.request()
+└── e2e/                  # Playwright desktop + emulación celular
+```
+
+Regla de dependencias: `web → shared` · `server → core, shared` · `core → nada`. El frontend **no** importa `src/core` para calcular saldos: los recibe calculados de la API (una sola fuente de verdad). Puede usar helpers puros de formato.
+
+### 8.5 Esquema de tablas (20)
+
+Convenciones: `STRICT`; ids `TEXT` (UUID generado en el cliente en las entidades que se crean por operación); fechas `TEXT` `YYYY-MM-DD` con `CHECK (date(x) = x)`; timestamps `TEXT` ISO UTC; importes `INTEGER` en unidades menores + `currency`; decimales `TEXT`.
+
+| Grupo | Tabla | Columnas clave y restricciones |
+|-------|-------|--------------------------------|
+| Sistema | `app_settings` | fila única (`id = 1`): `timezone`, `base_currency`, `display_currency`, `backup_dir`, `backup_keep` (N), `lan_enabled`, `session_idle_minutes` |
+| | `app_user` | fila única: `password_hash` (argon2id, formato PHC), `failed_attempts`, `locked_until`, `created_at` |
+| | `sessions` | `token_hash` PK (SHA-256 del token; el token en claro solo vive en la cookie), `created_at`, `last_seen_at`, `expires_at`, `user_agent` |
+| | `operations` | `op_id` PK, `kind`, `request_hash`, `status` (`applied`/`rejected`), `response` JSON, `created_at`. Mismo `op_id` con distinto payload → 409 |
+| | `audit_log` | append-only: `entity`, `entity_id`, `action`, `op_id`, `before`/`after` JSON, `at` |
+| | `backup_runs` | `id`, `started_at`, `finished_at`, `path`, `size_bytes`, `status`, `error` |
+| Catálogos | `currencies` | `code` PK, `minor_units`. Se cargan ARS, USD y EUR |
+| | `asset_categories` | `code` PK, `name`. v1: solo `fixed_deposit` |
+| Mayor | `accounts` | `kind` (`cash`/`investment`/`receivable`/`income`/`expense`/`equity`), `system_role`, `name`, `currency` FK, `institution`, `is_archived`; `UNIQUE (system_role, currency)` |
+| | `categories` | `name` UNIQUE, `direction` (`income`/`expense`/`neutral`), `is_archived` |
+| | `transactions` | `id` (= op_id), `type`, `booked_on`, `description`, `category_id`, `reverses_id` UNIQUE, `created_at`; `CHECK ((type = 'reversal') = (reverses_id IS NOT NULL))` |
+| | `transaction_lines` | `transaction_id`, `account_id`, `currency`, `amount_minor` ≠ 0, `quantity_delta` TEXT; `UNIQUE (transaction_id, account_id)` |
+| Inversiones | `investments` | `account_id` UNIQUE, `asset_category`, `name`, `status`, `opened_on`, `closed_on` |
+| | `fixed_deposits` | `investment_id` PK, `institution`, `principal_minor`, `currency`, `tna` TEXT, `term_days`, `day_count_basis` (360/365), `rounding_mode`, `constituted_on`, `matures_on`, `estimated_interest_minor`, `status`, `renewal_mode`, `renewed_from_id` UNIQUE, `constitution_tx_id`, `closing_tx_id` UNIQUE |
+| Pendientes | `pending_receivables` | `kind` (`interest`/`loan_return`), `concept`, `amount_minor` > 0, `currency`, `expected_on`, `origin`, `status`, `recognized_tx_id`, `credited_tx_id` UNIQUE, `credited_on`, `credited_to_account_id` |
+| Objetivos | `financial_goals` | `module`, `recurrence`, `name`, `target_minor`, `currency`, `starts_on`, `ends_on`, `sort_order`, `is_archived` |
+| | `goal_periods` | `goal_id`, `period_start`, `period_end`, `target_minor` (congelado), `status`; `UNIQUE (goal_id, period_start)` |
+| | `goal_contributions` | `period_id`, `amount_minor` ≠ 0, `contributed_on`, `source`, `transaction_id`, `reverses_id` UNIQUE |
+| Historia | `monthly_snapshots` | `month` UNIQUE (día 1), totales por componente, `fx_rates_used` JSON; `CHECK` de que el total = suma de componentes |
+| | `annual_periods` | `year` UNIQUE, `initial_capital_minor`, `target_growth` TEXT, `status`, `closing_patrimony_minor`, `closed_at` |
+
+**Cómo se hacen cumplir los invariantes en SQLite** (no tiene triggers diferidos ni RLS):
+
+| Invariante | Dónde |
+|------------|-------|
+| Transacción balanceada por moneda | Finance Core (`createTransaction`) + verificación `SUM … GROUP BY currency` dentro de la misma transacción SQLite antes del `COMMIT` |
+| Moneda de la línea = moneda de la cuenta | Trigger `BEFORE INSERT` con `RAISE(ABORT)` |
+| Historial inmutable (`transactions`, `transaction_lines`, `goal_contributions`, `audit_log`) | Triggers `BEFORE UPDATE/DELETE` con `RAISE(ABORT)` |
+| Máquinas de estado (pendiente, PF, período) | `CHECK` de consistencia + `UPDATE … WHERE status = 'pending'` con verificación de filas afectadas |
+| Integridad referencial | FK con `PRAGMA foreign_keys = ON` en cada conexión (test que lo verifica) |
+| Una sola escritura a la vez | `BEGIN IMMEDIATE` en cada operación de escritura |
+
+**Preparado para cotizaciones (no se implementa):** todo importe guarda su moneda; `currencies` ya tiene USD y EUR; existen `app_settings.display_currency` y `monthly_snapshots.fx_rates_used`. Sumarlo después agrega la tabla `exchange_rates` (`base`, `quote`, `rate` TEXT, `rate_date`, `source`), un job diario del servidor que consulta una API pública, y cambia el cálculo del patrimonio para que convierta en lugar de rechazar. No hay que migrar datos.
+
+### 8.6 API
+
+Todo bajo `/api`, JSON. Los POST que mutan exigen `Idempotency-Key`.
+
+| Área | Endpoints |
+|------|-----------|
+| Auth | `GET /auth/status` (¿hay contraseña creada?), `POST /auth/setup` (solo en el primer arranque), `POST /auth/login`, `POST /auth/logout`, `POST /auth/change-password` |
+| Cuentas | `GET/POST /accounts`, `PATCH /accounts/:id` (renombrar, archivar) |
+| Movimientos | `GET /transactions` (filtros + paginación), `POST /transactions/opening-balance` · `/income` · `/expense` · `/transfer` · `/:id/reverse` |
+| Pendientes | `GET /pending`, `POST /pending/loans`, `POST /pending/interest`, `POST /pending/:id/credit`, `POST /pending/:id/void` |
+| Plazos fijos | `GET /fixed-deposits`, `POST /fixed-deposits`, `POST /fixed-deposits/:id/mature` · `/renew` · `/void` |
+| Objetivos | `GET/POST /goals`, `PATCH /goals/:id`, `POST /goals/periods/:id/contributions`, `POST /goals/contributions/:id/reverse` |
+| Año | `GET/POST /annual-periods`, `POST /annual-periods/:year/close` |
+| Dashboard | `GET /dashboard` (patrimonio, barras, metas, evolución anual, ya calculados) |
+| Exportación | `GET /export/movements.csv` · `.xlsx`, `GET /export/balances.csv` · `.xlsx` |
+| Sistema | `GET/PATCH /settings`, `GET /backups`, `POST /backups/run`, `GET /system/lan-url` |
+
+### 8.7 Seguridad local
+
+| Riesgo | Medida |
+|--------|--------|
+| Fuerza bruta (un PIN de 4 dígitos se prueba entero en minutos) | Mínimo 6 dígitos (PIN) o 10 caracteres (contraseña); demora creciente y bloqueo temporal tras 5 fallos, guardado en `app_user` |
+| Robo de sesión | Token aleatorio de 256 bits en cookie `httpOnly` + `SameSite=Strict`; en la base solo su SHA-256; expiración por inactividad y absoluta; logout borra la fila |
+| CSRF | `SameSite=Strict` + verificación del header `Origin` en todo POST/PATCH |
+| DNS rebinding (una web externa apuntando a `localhost`) | Allowlist del header `Host`: `localhost`, `127.0.0.1` y la IP LAN detectada |
+| Exposición en la red | Por defecto escucha solo en `127.0.0.1`. El acceso desde el celular se activa en Configuración y desde ahí escucha en la IP LAN |
+| XSS | CSP estricta en las respuestas del servidor (`default-src 'self'`) |
+| **HTTP en la LAN** | Sin TLS, la contraseña y la cookie viajan en claro por la WiFi. Es aceptable en una red doméstica con WPA2/WPA3 y queda documentado. HTTPS en LAN exigiría instalar un certificado propio en el celular (difícil para un usuario no técnico): se evalúa después de v1 |
+
+### 8.8 Backups
+
+- **Snapshot consistente** con `VACUUM INTO` (o `sqlite.backup()`): nunca se copia el `.db` en uso, que con WAL puede quedar corrupto.
+- Se escribe primero un archivo temporal en la carpeta destino y después se renombra: el cliente de Drive/OneDrive nunca sube un archivo a medio escribir.
+- Nombre `financial-terminal-YYYYMMDD-HHmmss.db`; se conservan los últimos **N** (configurable) y se borran solo los archivos con ese patrón.
+- Se ejecuta al iniciar si pasaron más de 24 h desde el último exitoso, y cada 24 h mientras la app corre. Cada intento queda en `backup_runs`, y la UI muestra la fecha del último backup y avisa si tiene más de 3 días.
+- Después de cada backup se corre `PRAGMA integrity_check` sobre la copia, para no guardar copias corruptas sin darse cuenta.
+- Restauración: pantalla o script que valida el archivo, frena el servidor, reemplaza la base y arranca. Runbook en `docs/runbooks/restore.md`.
+- **[DECISIÓN] Sin cifrado en v1**: la carpeta en la nube queda protegida por la cuenta de Google/Microsoft del usuario (activar 2FA). Cifrar con contraseña es posible, pero si el usuario la olvida pierde todos los backups. Se evalúa después de v1.
+- Exportación manual CSV/XLSX como segunda copia legible.
+
+### 8.9 Testing y CI
+
+| Nivel | Herramienta | Qué cubre |
+|-------|-------------|-----------|
+| Unitario | Vitest | Finance Core (sin cambios) |
+| Integración | Vitest + SQLite `:memory:` + `app.request()` | Cada endpoint: validación, transacción atómica, rollback ante error, idempotencia (mismo `op_id` dos veces = un efecto; mismo `op_id` con otro payload = 409), triggers de inmutabilidad, FK activas, CASOS 2–5 de punta a punta |
+| E2E | Playwright: Chromium desktop, Pixel (Chromium), iPhone (WebKit) | Login, registrar movimiento, acreditar pendiente, constituir PF, dashboard (CASO 7) |
+| CI | GitHub Actions | typecheck, tests + cobertura, E2E, `npm audit`, gitleaks, Dependabot (ya existe) |
+
+### 8.10 Etapas revisadas (12)
+
+| Etapa | Contenido | Estado |
+|-------|-----------|--------|
+| 0 | Cimientos: repo, TS strict, Vitest, CI, Dependabot, ADRs. Pendiente: ESLint con reglas de dependencias | Parcial |
+| 1 | Finance Core + casos 1–5 + correcciones de la revisión | ✅ |
+| 2 | Servidor y base: Hono, conexión `node:sqlite` (pragmas, bigint), migrador, esquema de 20 tablas, repositorios, servicio de operaciones idempotentes. Integración: invariantes, idempotencia, rollback | |
+| 3 | Auth y seguridad: primer arranque con contraseña/PIN, argon2id, sesiones, rate limit, guards de `Host`/`Origin`, CSP, LAN opcional | |
+| 4 | Frontend base: Vite + React + Tailwind, design system, layouts PC/celular, login. Playwright configurado. **E2E: login** | |
+| 5 | Cuentas, saldo inicial, movimientos, corrección por reversión. **E2E: registrar movimiento** | |
+| 6 | Dinero pendiente + préstamo otorgado (acreditar, anular). **E2E: acreditar pendiente** | |
+| 7 | Plazos fijos (constituir, vencer, renovar, anular) + job de vencimientos. **E2E: constituir PF** | |
+| 8 | Objetivos (módulos 01 y 02) + cierre mensual + período anual | |
+| 9 | Dashboard con los 3 módulos + exportación CSV/XLSX. **E2E: dashboard (CASO 7)** | |
+| 10 | Backups automáticos + restauración + aviso de backup viejo | |
+| 11 | Arranque para no técnicos: lanzador de doble clic, URL de la LAN (con QR) en Configuración, guía de usuario, README de portfolio | |
+
+### 8.11 Huecos y riesgos nuevos
+
+| # | Tema | Propuesta |
+|---|------|-----------|
+| 26 | **PWA en el celular**: los service workers exigen HTTPS (o `localhost`). Por `http://192.168…` el celular **no** puede instalar la app ni usarla offline | En la PC funciona (es `localhost`). En el celular, acceso directo a la pantalla de inicio (sin offline). HTTPS en LAN después de v1 |
+| 27 | La app solo existe mientras la PC está prendida y la app abierta | Documentarlo; opción de iniciar con el sistema en la Etapa 11 |
+| 28 | Sistema operativo de la PC del usuario | Hay que saberlo en la Etapa 11 (lanzador `.cmd` o acceso directo en Windows, `.command` en macOS). Opción a evaluar: ejecutable único (Node SEA), viable porque no hay dependencias nativas |
+| 29 | Firewall de Windows | La primera vez que se active el acceso por LAN, Windows pide permiso; se explica en la guía |
+| 30 | Zona horaria | Viene de `app_settings`, no del reloj del proceso, para que el cierre mensual no dependa de la configuración del SO |
+| 31 | Requisitos del spec que se caen | Multiusuario, offline, PWA en celular, TOTP/WebAuthn, deploy en la nube. Quedan registrados aquí como fuera de alcance |
+| 32 | Contraseña olvidada | Sin email no hay recuperación. Comando local `reset-password` (requiere acceso a la PC, que es la barrera real) documentado en la guía |

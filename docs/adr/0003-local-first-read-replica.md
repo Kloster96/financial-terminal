@@ -1,6 +1,6 @@
 # 0003. Réplica local de lectura; outbox después de v1
 
-- Estado: Aceptado
+- Estado: Reemplazado por [0012](0012-online-client-against-local-server.md)
 - Fecha: 2026-11-11
 
 ## Contexto

@@ -1,6 +1,6 @@
 # 0004. Dinero en BIGINT unidades menores, cantidades en NUMERIC
 
-- Estado: Aceptado
+- Estado: Reemplazado por [0014](0014-money-storage-in-sqlite.md)
 - Fecha: 2026-11-11
 
 ## Contexto

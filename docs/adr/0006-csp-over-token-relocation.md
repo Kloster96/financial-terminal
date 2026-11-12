@@ -1,6 +1,6 @@
 # 0006. CSP estricta en lugar de mover tokens fuera de localStorage
 
-- Estado: Aceptado
+- Estado: Reemplazado por [0013](0013-single-user-auth-with-session-cookie.md)
 - Fecha: 2026-11-11
 
 ## Contexto

@@ -1,5 +1,11 @@
 # FINANCIAL TERMINAL
 
+> **Nota de vigencia (2026-11-12).** El proyecto pasó a ser una aplicación **local y monousuario**.
+>
+> - **Reemplazadas:** las secciones técnicas de este documento (stack tecnológico, Supabase y base de datos en la nube, despliegue en Vercel, modo offline y sincronización, seguridad y autenticación) quedaron reemplazadas por [`docs/ARCHITECTURE_PROPOSAL.md` §8](docs/ARCHITECTURE_PROPOSAL.md#8-arquitectura-local-monousuario-2026-11-12--vigente) y los [ADRs vigentes](docs/adr/README.md).
+> - **Siguen vigentes:** las reglas de negocio (patrimonio, metas, inversiones, plazos fijos, dinero pendiente, movimientos, evolución anual), la identidad visual y los casos de aceptación.
+> - **Ante una contradicción**, mandan los ADRs y el §8.
+
 ## MASTER DEVELOPMENT SPECIFICATION — VERSIÓN WEB (PC + CELULAR)
 
 Actúa como un Senior Software Architect, Senior Full-Stack Developer, Product Designer y especialista en sistemas financieros.

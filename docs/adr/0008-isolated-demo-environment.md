@@ -1,6 +1,6 @@
 # 0008. Demo aislada con usuarios anónimos
 
-- Estado: Aceptado
+- Estado: Reemplazado por [0010](0010-local-single-user-architecture.md)
 - Fecha: 2026-11-12
 
 ## Contexto
