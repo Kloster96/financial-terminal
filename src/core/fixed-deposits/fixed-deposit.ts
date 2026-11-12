@@ -1,8 +1,8 @@
 import { DomainError } from '../errors';
 import { createTransaction, netLines } from '../ledger/ledger';
-import { postBetween, requireKind } from '../ledger/postings';
+import { postBetween, requireCurrency, requireKind } from '../ledger/postings';
 import type { Account, Transaction, TransactionLine } from '../ledger/types';
-import { add, isNegative, isZero, negate, subtract, zero, type Money } from '../money/money';
+import { add, assertSameCurrency, isNegative, isZero, negate, subtract, zero, type Money } from '../money/money';
 import type { RoundingMode } from '../money/rounding';
 import { newPending, type PendingReceivable } from '../pending/pending';
 import { compareDates, type LocalDate } from '../time/local-date';
@@ -91,8 +91,14 @@ function requireDepositAccount(deposit: FixedDeposit, account: Account): void {
   }
 }
 
+/** Lines built by hand skip postBetween, so every touched account is checked explicitly. */
+function requireDepositCurrency(deposit: FixedDeposit, accounts: readonly Account[]): void {
+  for (const account of accounts) requireCurrency(account, deposit.principal);
+}
+
 function resolveInterest(deposit: FixedDeposit, actualInterest: Money | undefined): Money {
   const interest = actualInterest ?? deposit.estimatedInterest;
+  assertSameCurrency(deposit.principal, interest);
   if (isNegative(interest)) {
     throw new DomainError('INVALID_AMOUNT', 'Interest cannot be negative');
   }
@@ -150,7 +156,8 @@ export function matureFixedDeposit(
   assertMaturable(deposit, input.bookedOn);
   requireDepositAccount(deposit, input.investmentAccount);
   requireKind(input.to, 'cash');
-  requireKind(input.interestIncome, 'income');
+  requireKind(input.interestIncome, 'income', 'interest_income');
+  requireDepositCurrency(deposit, [input.investmentAccount, input.to, input.interestIncome]);
   const { settlement } = input;
   const interest = resolveInterest(deposit, settlement.actualInterest);
 
@@ -160,6 +167,7 @@ export function matureFixedDeposit(
     lines.push({ accountId: input.to.id, amount: add(deposit.principal, interest) });
   } else {
     requireKind(settlement.receivable, 'receivable', 'pending_interest');
+    requireDepositCurrency(deposit, [settlement.receivable]);
     if (isZero(interest)) {
       throw new DomainError('INVALID_AMOUNT', 'A zero interest cannot be left as pending');
     }
@@ -210,7 +218,8 @@ export function renewFixedDeposit(
   if (input.newInvestmentAccount.id === input.oldInvestmentAccount.id) {
     throw new DomainError('SAME_ACCOUNT', 'The renewed deposit needs its own investment account');
   }
-  requireKind(input.interestIncome, 'income');
+  requireKind(input.interestIncome, 'income', 'interest_income');
+  requireDepositCurrency(deposit, [input.oldInvestmentAccount, input.newInvestmentAccount, input.interestIncome]);
 
   const currency = deposit.principal.currency;
   const interest = resolveInterest(deposit, input.actualInterest);
@@ -232,6 +241,7 @@ export function renewFixedDeposit(
       throw new DomainError('MISSING_ACCOUNT', 'A cash account is required to withdraw interest or add funds');
     }
     requireKind(input.cash, 'cash');
+    requireDepositCurrency(deposit, [input.cash]);
     lines.push({ accountId: input.cash.id, amount: cashDelta });
   }
 

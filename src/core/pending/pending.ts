@@ -60,7 +60,7 @@ export function recognizePendingInterest(
   input: PendingDetails & { readonly receivable: Account; readonly incomeAccount: Account },
 ): PendingResult {
   requireKind(input.receivable, 'receivable', RECEIVABLE_ROLE.interest);
-  requireKind(input.incomeAccount, 'income');
+  requireKind(input.incomeAccount, 'income', 'interest_income');
   const transaction = postBetween(
     { id: input.txId, bookedOn: input.bookedOn, description: input.concept },
     'pending_recognition',

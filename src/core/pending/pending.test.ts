@@ -65,6 +65,22 @@ describe('recognizePendingInterest', () => {
     ]);
   });
 
+  it('books interest only against the interest income account', () => {
+    expectDomainError(
+      () =>
+        recognizePendingInterest({
+          pendingId: 'p-int',
+          txId: 'tx-int',
+          bookedOn: d('2026-11-11'),
+          concept: 'Interest',
+          amount: ars('1'),
+          receivable: accounts.pendingInterest,
+          incomeAccount: accounts.income,
+        }),
+      'INVALID_ACCOUNT_KIND',
+    );
+  });
+
   it('refuses the loan receivable', () => {
     expectDomainError(
       () =>

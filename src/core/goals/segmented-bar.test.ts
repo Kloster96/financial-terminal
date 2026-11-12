@@ -42,6 +42,21 @@ describe('buildPatrimonialBar', () => {
     ]);
   });
 
+  it('never draws more than the real total when capital is negative', () => {
+    // capital −50 + pending 80 = real total 30 → the bar must show 30 %, not 80 %
+    const bar = buildPatrimonialBar(ars('100'), summary('-50', '0', '80', '0', '30'));
+    expect(widths(bar)).toEqual([
+      ['capital', '0.00'],
+      ['pendingInterest', '30.00'],
+      ['pendingLoans', '0.00'],
+    ]);
+  });
+
+  it('draws nothing when the total is negative', () => {
+    const bar = buildPatrimonialBar(ars('100'), summary('-90', '0', '50', '0', '-40'));
+    expect(widths(bar).every(([, width]) => width === '0.00')).toBe(true);
+  });
+
   it('gives empty segments zero width', () => {
     const bar = buildPatrimonialBar(ars('100'), summary('0', '0', '0', '0', '0'));
     expect(widths(bar)).toEqual([

@@ -21,10 +21,15 @@ export function createTransaction(draft: TransactionDraft): Transaction {
     throw new DomainError('UNBALANCED_TRANSACTION', `Transaction ${draft.id} needs at least two lines`);
   }
   const totals = new Map<CurrencyCode, bigint>();
+  const seenAccounts = new Set<string>();
   for (const line of draft.lines) {
     if (line.amount.amountMinor === 0n) {
       throw new DomainError('INVALID_AMOUNT', `Transaction ${draft.id} has a zero-amount line`);
     }
+    if (seenAccounts.has(line.accountId)) {
+      throw new DomainError('DUPLICATE_ACCOUNT', `Transaction ${draft.id} uses ${line.accountId} twice; net the lines first`);
+    }
+    seenAccounts.add(line.accountId);
     totals.set(line.amount.currency, (totals.get(line.amount.currency) ?? 0n) + line.amount.amountMinor);
   }
   for (const [currency, total] of totals) {
@@ -37,7 +42,8 @@ export function createTransaction(draft: TransactionDraft): Transaction {
     type: draft.type,
     bookedOn: draft.bookedOn,
     description: draft.description ?? '',
-    lines: Object.freeze([...draft.lines]),
+    // Copy and freeze each line: the caller's objects must not be able to unbalance it later.
+    lines: Object.freeze(draft.lines.map((line) => Object.freeze({ accountId: line.accountId, amount: line.amount }))),
     ...(draft.reversesId !== undefined ? { reversesId: draft.reversesId } : {}),
   });
 }
@@ -80,6 +86,21 @@ export function computeBalances(
   return balances;
 }
 
+/**
+ * Types whose effect lives only in the ledger. The rest also change an entity (fixed deposit,
+ * pending receivable), so undoing them needs a domain flow that restores that entity too.
+ */
+const REVERSIBLE_TYPES: ReadonlySet<TransactionType> = new Set([
+  'income',
+  'expense',
+  'contribution',
+  'transfer',
+  'interest',
+  'opening_balance',
+  'revaluation',
+  'fx_exchange',
+]);
+
 /** Corrections never edit history: they add the exact opposite transaction. */
 export function reverseTransaction(
   original: Transaction,
@@ -88,6 +109,9 @@ export function reverseTransaction(
 ): Transaction {
   if (original.type === 'reversal') {
     throw new DomainError('CANNOT_REVERSE_REVERSAL', `${original.id} is already a reversal`);
+  }
+  if (!REVERSIBLE_TYPES.has(original.type)) {
+    throw new DomainError('NOT_REVERSIBLE', `${original.type} must be undone through its own domain operation`);
   }
   if (history.some((transaction) => transaction.reversesId === original.id)) {
     throw new DomainError('ALREADY_REVERSED', `${original.id} was already reversed`);

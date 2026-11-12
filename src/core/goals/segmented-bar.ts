@@ -1,7 +1,7 @@
 import { D, type Decimal } from '../money/decimal';
-import { add, compare, isPositive, type Money } from '../money/money';
+import { add, isPositive, sum, toDecimalMinor, type Money } from '../money/money';
 import type { PatrimonySummary } from '../patrimony/patrimony';
-import { computeGoalProgress, percentOf, type GoalProgress } from './progress';
+import { computeGoalProgress, type GoalProgress } from './progress';
 
 /**
  * `capital` is everything already owned and not pending (available + investments).
@@ -20,21 +20,30 @@ export interface SegmentedBar {
   readonly segments: readonly BarSegment[];
 }
 
-/** Segments never exceed 100 %: above the target the composition is scaled to the full bar. */
+/**
+ * Segment widths always add up to the real bar percentage (clamped to [0, 100]).
+ * Each positive part takes its share of that width, so a negative part can never make the
+ * bar look bigger than the real total, and exceeding the target fills exactly 100 %.
+ */
 export function buildPatrimonialBar(target: Money, patrimony: PatrimonySummary): SegmentedBar {
   const progress = computeGoalProgress(target, patrimony.total);
-  const scale = compare(patrimony.total, target) > 0 ? patrimony.total : target;
   const parts: ReadonlyArray<readonly [SegmentKind, Money]> = [
     ['capital', add(patrimony.available, patrimony.investments)],
     ['pendingInterest', patrimony.pendingInterest],
     ['pendingLoans', patrimony.pendingLoans],
   ];
+  const positiveTotal = sum(
+    parts.map(([, amount]) => amount).filter(isPositive),
+    target.currency,
+  );
   return {
     progress,
     segments: parts.map(([kind, amount]) => ({
       kind,
       amount,
-      widthPercent: isPositive(amount) ? percentOf(amount, scale) : new D(0),
+      widthPercent: isPositive(amount)
+        ? toDecimalMinor(amount).div(toDecimalMinor(positiveTotal)).mul(progress.barPercent)
+        : new D(0),
     })),
   };
 }

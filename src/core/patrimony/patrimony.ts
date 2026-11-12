@@ -26,6 +26,11 @@ export function computePatrimony(
   let pendingInterest = zero(baseCurrency);
   let pendingLoans = zero(baseCurrency);
 
+  const ids = new Set(accounts.map((account) => account.id));
+  if (ids.size !== accounts.length) {
+    throw new DomainError('DUPLICATE_ACCOUNT', 'The account list contains repeated ids');
+  }
+
   for (const account of accounts) {
     const balance = balances.get(account.id) ?? zero(account.currency);
     if (!isAssetKind(account.kind) || isZero(balance)) continue;

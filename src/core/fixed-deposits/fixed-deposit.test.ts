@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { accounts, allAccounts, ars, d } from '../__fixtures__/accounts';
 import { expectDomainError } from '../__fixtures__/assertions';
 import { postOpeningBalance } from '../ledger/postings';
-import type { Transaction } from '../ledger/types';
+import type { Account, Transaction } from '../ledger/types';
+import { fromMajor } from '../money/money';
 import { patrimonyFromLedger } from '../patrimony/patrimony';
 import { constituteFixedDeposit, matureFixedDeposit, renewFixedDeposit } from './fixed-deposit';
 
@@ -192,6 +193,37 @@ describe('matureFixedDeposit', () => {
     );
   });
 
+  it('rejects an actual interest in another currency', () => {
+    expectDomainError(
+      () =>
+        matureFixedDeposit(deposit, {
+          ...maturityInput,
+          settlement: {
+            kind: 'pending',
+            pendingId: 'p-int',
+            concept: 'Interest',
+            receivable: accounts.pendingInterest,
+            actualInterest: fromMajor('10', 'USD'),
+          },
+        }),
+      'CURRENCY_MISMATCH',
+    );
+  });
+
+  it('rejects crediting an ARS deposit into a USD account', () => {
+    expectDomainError(
+      () => matureFixedDeposit(deposit, { ...maturityInput, to: accounts.usdCash, settlement: { kind: 'credited' } }),
+      'CURRENCY_MISMATCH',
+    );
+  });
+
+  it('books interest only against the interest income account', () => {
+    expectDomainError(
+      () => matureFixedDeposit(deposit, { ...maturityInput, interestIncome: accounts.income, settlement: { kind: 'credited' } }),
+      'INVALID_ACCOUNT_KIND',
+    );
+  });
+
   it('rejects negative actual interest', () => {
     expectDomainError(
       () => matureFixedDeposit(deposit, { ...maturityInput, settlement: { kind: 'credited', actualInterest: ars('-1') } }),
@@ -284,6 +316,21 @@ describe('renewFixedDeposit', () => {
           extraContribution: ars('-1'),
         }),
       'INVALID_AMOUNT',
+    );
+  });
+
+  it('rejects a cash account in another currency', () => {
+    expectDomainError(
+      () => renewFixedDeposit(deposit, { ...renewalInput, mode: 'principal', cash: accounts.usdCash }),
+      'CURRENCY_MISMATCH',
+    );
+  });
+
+  it('rejects a new investment account in another currency', () => {
+    const usdDeposit: Account = { id: 'acc-fd-usd', kind: 'investment', currency: 'USD' };
+    expectDomainError(
+      () => renewFixedDeposit(deposit, { ...renewalInput, newInvestmentAccount: usdDeposit, mode: 'principal_plus_interest' }),
+      'CURRENCY_MISMATCH',
     );
   });
 

@@ -81,6 +81,35 @@ describe('createTransaction', () => {
     );
   });
 
+  it('freezes lines deeply so a validated transaction cannot be unbalanced later', () => {
+    const lines = [
+      { accountId: accounts.galicia.id, amount: ars('1') },
+      { accountId: accounts.income.id, amount: ars('-1') },
+    ];
+    const tx = createTransaction({ id: 'tx-x', type: 'income', bookedOn: d('2026-01-01'), lines });
+    lines[0] = { accountId: accounts.galicia.id, amount: ars('999') };
+    (lines[1] as { amount: unknown }).amount = ars('-999');
+    expect(tx.lines[0]?.amount).toEqual(ars('1'));
+    expect(tx.lines[1]?.amount).toEqual(ars('-1'));
+    expect(Object.isFrozen(tx.lines[0])).toBe(true);
+  });
+
+  it('rejects the same account on two lines', () => {
+    expectDomainError(
+      () =>
+        createTransaction({
+          id: 'tx-x',
+          type: 'transfer',
+          bookedOn: d('2026-01-01'),
+          lines: [
+            { accountId: accounts.galicia.id, amount: ars('5') },
+            { accountId: accounts.galicia.id, amount: ars('-5') },
+          ],
+        }),
+      'DUPLICATE_ACCOUNT',
+    );
+  });
+
   it('only allows reversesId on reversal transactions', () => {
     expectDomainError(
       () =>
@@ -151,6 +180,14 @@ describe('reverseTransaction', () => {
       'ALREADY_REVERSED',
     );
   });
+
+  it.each(['fd_constitution', 'fd_maturity', 'fd_renewal', 'loan_out', 'pending_recognition', 'pending_credit'] as const)(
+    'refuses a raw reversal of %s, whose entity state would drift from the ledger',
+    (type) => {
+      const tx = createTransaction({ id: 'tx-e', type, bookedOn: d('2026-01-01'), lines: opening.lines });
+      expectDomainError(() => reverseTransaction(tx, { id: 'tx-r', bookedOn: d('2026-01-02') }, [tx]), 'NOT_REVERSIBLE');
+    },
+  );
 
   it('refuses to reverse a reversal', () => {
     expectDomainError(

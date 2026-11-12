@@ -5,7 +5,7 @@ import { createTransaction } from '../ledger/ledger';
 import { postLoanOut, postOpeningBalance } from '../ledger/postings';
 import type { Account } from '../ledger/types';
 import { fromMajor } from '../money/money';
-import { patrimonyFromLedger } from './patrimony';
+import { computePatrimony, patrimonyFromLedger } from './patrimony';
 
 const day = d('2026-01-01');
 
@@ -62,6 +62,11 @@ describe('patrimonyFromLedger', () => {
       () => patrimonyFromLedger([...allAccounts, openingUsd], [...ledger, usdOpening], 'ARS'),
       'MULTI_CURRENCY_NOT_SUPPORTED',
     );
+  });
+
+  it('refuses an account list with repeated ids instead of counting an asset twice', () => {
+    const balances = new Map([[accounts.galicia.id, ars('100')]]);
+    expectDomainError(() => computePatrimony([accounts.galicia, accounts.galicia], balances, 'ARS'), 'DUPLICATE_ACCOUNT');
   });
 
   it('rejects receivable accounts without a pending role', () => {
