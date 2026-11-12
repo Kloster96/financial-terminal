@@ -1111,7 +1111,7 @@ ADRs nuevos: 0010 a 0015. Reemplazan a 0002, 0003, 0004, 0006, 0008 y 0009.
 | L1 | **Hono** + `@hono/node-server` | API con Request/Response estándar; los tests llaman a `app.request()` sin levantar un puerto; middleware de cookies y headers incluido. |
 | L2 | **`node:sqlite`** (incluido en Node, release candidate desde v25.7) en lugar de better-sqlite3 | Sin compilación nativa: instalar en la PC de alguien no técnico no requiere herramientas de build, y habilita un ejecutable único a futuro. |
 | L3 | **argon2id de `node:crypto`** (desde v24.7.0) con parámetros OWASP (19 MiB, 2 pasadas, paralelismo 1) | Cumple "argon2" sin dependencias nativas. Medido: ~24 ms por hash en esta Mac. |
-| L4 | **SQL a mano + migrador propio** (`PRAGMA user_version` + archivos `NNN_*.sql`), sin ORM | El esquema es pequeño y las restricciones de integridad viven en SQL; un ORM agregaría una capa sin beneficio. |
+| L4 | **SQL a mano + migrador propio** (`PRAGMA user_version` + módulos `NNN-nombre.ts` que exportan el SQL, para que se empaqueten con el servidor sin depender de rutas en disco), sin ORM | El esquema es pequeño y las restricciones de integridad viven en SQL; un ORM agregaría una capa sin beneficio. |
 | L5 | Tablas **`STRICT`**; importes en `INTEGER`; **decimales (tasas, cantidades) en `TEXT`** | En SQLite, `NUMERIC` convierte `'0.35'` a punto flotante. `STRICT` + `TEXT` lo impide (ADR 0014). |
 | L6 | Lectura de enteros como `bigint` (`setReadBigInts(true)`) | Los importes llegan al Finance Core sin pasar por `number`. |
 | L7 | Por conexión: `foreign_keys = ON`, `journal_mode = WAL`, `busy_timeout`, `synchronous = NORMAL` | SQLite trae las FK **desactivadas** por defecto; WAL permite leer mientras se escribe. |
