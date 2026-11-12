@@ -9,7 +9,9 @@ import {
   add,
   applyRolloverPlan,
   buildPatrimonialBar,
+  computeBalances,
   computeGoalProgress,
+  constituteFixedDeposit,
   createContribution,
   creditPending,
   isEmptyPlan,
@@ -38,8 +40,21 @@ describe('acceptance cases (spec §16)', () => {
   });
 
   it('CASO 2: 47.000.000 with 1.400.000 pending interest → pending is its own segment, counted once', () => {
+    // An active fixed deposit is included on purpose: its estimated interest must NOT be counted (ADR 0005).
+    const { deposit, transaction: constitution } = constituteFixedDeposit({
+      depositId: 'fd1',
+      txId: 't1b',
+      constitutedOn: day,
+      institution: 'Bank',
+      principal: ars('10000000'),
+      tna: '0.35',
+      termDays: 30,
+      from: accounts.galicia,
+      investmentAccount: accounts.fdNacion,
+    });
     const ledger = [
       postOpeningBalance({ id: 't1', bookedOn: day, account: accounts.galicia, openingAccount: accounts.opening, amount: ars('45600000') }),
+      constitution,
       recognizePendingInterest({
         pendingId: 'p1',
         txId: 't2',
@@ -53,7 +68,9 @@ describe('acceptance cases (spec §16)', () => {
     const patrimony = patrimonyFromLedger(allAccounts, ledger, 'ARS');
     expect(patrimony.total).toEqual(ars('47000000'));
     expect(patrimony.pendingInterest).toEqual(ars('1400000'));
-    expect(patrimony.available).toEqual(ars('45600000'));
+    expect(patrimony.investments).toEqual(ars('10000000'));
+    expect(deposit.estimatedInterest).toEqual(ars('287671.23'));
+    expect(patrimony.available).toEqual(ars('35600000'));
     expect(
       sum([patrimony.available, patrimony.investments, patrimony.pendingInterest, patrimony.pendingLoans], 'ARS'),
     ).toEqual(patrimony.total);
@@ -61,7 +78,7 @@ describe('acceptance cases (spec §16)', () => {
     const bar = buildPatrimonialBar(ars('47000000'), patrimony);
     expect(bar.progress.percent.toString()).toBe('100');
     expect(bar.segments.map((s) => [s.kind, s.amount])).toEqual([
-      ['capital', ars('45600000')],
+      ['capital', ars('45600000')], // available 35.6M + fixed deposit 10M
       ['pendingInterest', ars('1400000')],
       ['pendingLoans', ars('0')],
     ]);
@@ -103,6 +120,10 @@ describe('acceptance cases (spec §16)', () => {
     const after = patrimonyFromLedger(allAccounts, [opening, transfer], 'ARS');
     expect(after.total).toEqual(before.total);
     expect(after.available).toEqual(before.available);
+    // The money moved in the right direction, between the right accounts.
+    const balances = computeBalances(allAccounts, [opening, transfer]);
+    expect(balances.get(accounts.galicia.id)).toEqual(ars('1500000'));
+    expect(balances.get(accounts.mercadoPago.id)).toEqual(ars('500000'));
   });
 
   it('CASO 5: a new month resets monthly goals and keeps the previous month intact', () => {
