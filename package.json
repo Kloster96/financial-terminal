@@ -15,7 +15,8 @@
     "dev:server": "tsx src/server/main.ts",
     "reset-password": "tsx src/server/main.ts reset-password",
     "build:web": "vite build",
-    "dev:web": "vite"
+    "dev:web": "vite",
+    "test:e2e": "npm run build:web && playwright test"
   },
   "dependencies": {
     "@hono/node-server": "2.1.5",

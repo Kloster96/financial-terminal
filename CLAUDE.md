@@ -25,4 +25,11 @@ Aplicación local y monousuario de gestión patrimonial: servidor Node (Hono + `
 npm test               # Vitest
 npm run test:coverage  # umbral 95 %
 npm run typecheck
+npm run lint           # ESLint con reglas de capas
+npm run dev:server     # servidor local (datos en la carpeta del SO; FT_DATA_DIR/FT_PORT para sobreescribir)
+npm run dev:web        # frontend con recarga en caliente (proxy /api → dev:server)
+npm run test:e2e       # build del frontend + Playwright en desktop, Android e iPhone
+npm run reset-password # borra la contraseña (los datos financieros no se tocan)
 ```
+
+Al editar archivos, usar Edit para reemplazos de varias líneas: `sd -F` con saltos de línea en el patrón falla en silencio.

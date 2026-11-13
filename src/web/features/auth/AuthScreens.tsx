@@ -42,7 +42,7 @@ export function SetupScreen() {
                 className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md border text-sm ${kind === option ? 'border-green text-green' : 'border-line text-muted'}`}
               >
                 <input type="radio" name="kind" value={option} checked={kind === option} onChange={() => setKind(option)} className="sr-only" />
-                {option === 'pin' ? 'PIN' : 'Contraseña'}
+                {option === 'pin' ? 'Usar PIN' : 'Usar contraseña'}
               </label>
             ))}
           </fieldset>

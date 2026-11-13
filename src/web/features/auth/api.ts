@@ -15,7 +15,9 @@ function useAuthMutation<T>(path: string, after: 'refresh' | 'signOut') {
     mutationFn: (body: T) => apiFetch(path, { method: 'POST', body }),
     onSuccess: async () => {
       if (after === 'signOut') {
-        queryClient.clear();
+        // Drop cached data but keep the auth status query itself: clear() would detach the
+        // AuthGate's observer, leaving the UI on a signed-in screen (found by E2E).
+        queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== authStatusKey[0] });
         queryClient.setQueryData(authStatusKey, SIGNED_OUT);
       } else {
         await queryClient.invalidateQueries({ queryKey: authStatusKey });
