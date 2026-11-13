@@ -3,12 +3,13 @@ import { homedir, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from './app';
 import { resetCredential } from './cli/reset-credential';
-import { DB_FILE_NAME, lanAddresses, listenAddresses, parsePort, resolveDataDir } from './config';
+import { DB_FILE_NAME, lanAddresses, listenAddresses, parsePort, resolveDataDir, resolveWebDir } from './config';
 import { openDatabase } from './db/connection';
 import { migrate } from './db/migrate';
 import { migrations } from './db/migrations';
 import { getSettings } from './db/repositories/settings';
 import { isLoopbackConnection, startListeners, type Listeners } from './net/listeners';
+import { fsWebAssets } from './web-assets';
 
 const dataDir = resolveDataDir(process.platform, process.env, homedir());
 mkdirSync(dataDir, { recursive: true });
@@ -33,6 +34,7 @@ let listeners: Listeners | undefined;
 
 const app = createApp({
   db,
+  webAssets: fsWebAssets(resolveWebDir(process.env, process.cwd())),
   network: {
     port,
     lanAddresses: () => lanAddresses(networkInterfaces()),

@@ -1,6 +1,6 @@
 import type { NetworkInterfaceInfo } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { isLoopbackAddress, lanAddresses, listenAddresses, parsePort, resolveDataDir } from './config';
+import { isLoopbackAddress, lanAddresses, listenAddresses, parsePort, resolveDataDir, resolveWebDir } from './config';
 
 describe('resolveDataDir', () => {
   it('uses %APPDATA% on Windows, never the program folder', () => {
@@ -21,6 +21,13 @@ describe('resolveDataDir', () => {
 
   it('lets FT_DATA_DIR override everything (development and tests)', () => {
     expect(resolveDataDir('win32', { FT_DATA_DIR: 'D:\\ft', APPDATA: 'C:\\x' }, 'C:\\Users\\Ana')).toBe('D:\\ft');
+  });
+});
+
+describe('resolveWebDir', () => {
+  it('serves dist/web next to the working directory unless FT_WEB_DIR overrides it', () => {
+    expect(resolveWebDir({}, '/repo')).toBe('/repo/dist/web');
+    expect(resolveWebDir({ FT_WEB_DIR: '/opt/ft/web' }, '/repo')).toBe('/opt/ft/web');
   });
 });
 

@@ -22,6 +22,9 @@ export function resolveDataDir(platform: NodeJS.Platform, env: Env, home: string
   return posix.join(env.XDG_DATA_HOME ?? posix.join(home, '.local', 'share'), APP_DIR_NAME);
 }
 
+/** The compiled frontend (vite build output). Stage 11 replaces it with assets embedded in the .exe. */
+export const resolveWebDir = (env: Env, cwd: string): string => env.FT_WEB_DIR ?? posix.join(cwd, 'dist', 'web');
+
 export function parsePort(env: Env): number {
   if (env.FT_PORT === undefined) return DEFAULT_PORT;
   const port = Number(env.FT_PORT);

@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+
+/* Mandatory palette (spec §2) as Tailwind tokens. Goal identity colors live in ui/tokens/colors.ts. */
+@theme {
+  --color-bg: #080d0b;
+  --color-panel: #0b100e;
+  --color-panel-raised: #111816;
+  --color-line: #1e2925;
+  --color-fg: #e6ece9;
+  --color-muted: #8e9a94;
+  --color-green: #00f58a;
+  --color-cyan: #00e5ff;
+  --color-yellow: #ffd34e;
+  --color-red: #ff5b5b;
+  --color-violet: #bf80ff;
+  --color-violet-light: #d6a0ff;
+  --font-sans: ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+  /* Figures use a monospace face with tabular digits (spec §2). No web fonts: the CSP allows only 'self'. */
+  --font-mono: ui-monospace, 'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-bg text-fg font-sans antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
