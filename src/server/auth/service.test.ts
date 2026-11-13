@@ -49,6 +49,21 @@ describe('setupCredential', () => {
     await expectAuthError(setupCredential(db, { kind: 'pin', secret: '111111' }, { now: t0 }), 'ALREADY_SET_UP');
   });
 
+  it('resolves two simultaneous setups to exactly one winner', async () => {
+    const results = await Promise.allSettled([
+      setupCredential(db, { kind: 'pin', secret: '482915' }, { now: t0 }),
+      setupCredential(db, { kind: 'pin', secret: '111111' }, { now: t0 }),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect((rejected.reason as AuthError).code).toBe('ALREADY_SET_UP');
+  });
+
+  it('does not disguise a real database failure as "already set up"', async () => {
+    db.exec('PRAGMA query_only = ON');
+    await expect(setupCredential(db, { kind: 'pin', secret: '482915' }, { now: t0 })).rejects.not.toBeInstanceOf(AuthError);
+  });
+
   it('enforces the credential policy', async () => {
     await expect(setupCredential(db, { kind: 'pin', secret: '1234' }, { now: t0 })).rejects.toThrow(CredentialPolicyError);
     expect(getUser(db)).toBeUndefined();

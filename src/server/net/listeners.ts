@@ -1,6 +1,7 @@
 import { createAdaptorServer } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context } from 'hono';
+import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { isLoopbackAddress } from '../config';
 
@@ -31,7 +32,8 @@ function listen(fetch: FetchCallback, port: number, address: string): Promise<Se
 
 function close(server: Server): Promise<void> {
   return new Promise((resolve) => {
-    if ('closeAllConnections' in server) server.closeAllConnections();
+    // createAdaptorServer builds a plain HTTP/1.1 server; drop keep-alive sockets so closing is immediate.
+    (server as HttpServer).closeAllConnections();
     server.close(() => resolve());
   });
 }

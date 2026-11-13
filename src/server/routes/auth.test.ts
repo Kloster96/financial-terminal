@@ -140,6 +140,22 @@ describe('first run and login', () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe('VALIDATION_ERROR');
   });
 
+  it('rejects JSON that is not an object', async () => {
+    const res = await app().request('/api/auth/login', {
+      method: 'POST',
+      headers: { Host: 'localhost:4280', Origin: ORIGIN, 'Content-Type': 'application/json' },
+      body: '"just a string"',
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it('replaces the session the browser already had when logging in again', async () => {
+    const first = await setUp();
+    const second = sessionCookie(await request('/api/auth/login', { method: 'POST', cookie: first, body: { secret: '482915' } }));
+    expect((await request('/api/system/network', { cookie: first })).status).toBe(401);
+    expect((await request('/api/system/network', { cookie: second })).status).toBe(200);
+  });
+
   it('refuses a second setup', async () => {
     await setUp();
     const res = await request('/api/auth/setup', { method: 'POST', body: { kind: 'pin', secret: '111111' } });
