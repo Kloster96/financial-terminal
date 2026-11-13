@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { formatDate, formatMoney, formatPercent } from './format';
+
+// Intl uses a narrow no-break space in some outputs; normalize for readable assertions.
+const plain = (s: string) => s.replace(/\s/g, ' ');
+
+describe('formatMoney', () => {
+  it('formats in Argentine style', () => {
+    expect(plain(formatMoney('287671.23', 'ARS'))).toBe('$ 287.671,23');
+    expect(plain(formatMoney('-1500', 'ARS'))).toBe('-$ 1.500,00');
+  });
+
+  it('keeps every digit of amounts beyond float precision', () => {
+    expect(plain(formatMoney('123456789012345678.91', 'ARS'))).toBe('$ 123.456.789.012.345.678,91');
+  });
+
+  it('shows other currencies with their code', () => {
+    expect(plain(formatMoney('10.5', 'USD'))).toBe('US$ 10,50');
+  });
+});
+
+describe('formatPercent', () => {
+  it('shows real percentages with two decimals, including above 100', () => {
+    expect(plain(formatPercent('120'))).toBe('120,00 %');
+    expect(plain(formatPercent('79.994'))).toBe('79,99 %');
+  });
+});
+
+describe('formatDate', () => {
+  it('formats local dates without shifting them by time zone', () => {
+    expect(formatDate('2026-11-01')).toBe('01/11/2026');
+    expect(formatDate('2026-12-31')).toBe('31/12/2026');
+  });
+});

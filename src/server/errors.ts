@@ -1,4 +1,5 @@
-import { DomainError } from '../core';
+import { DomainError, type DomainErrorCode } from '../core';
+import type { ServerErrorCode } from '../shared/errors';
 import { CredentialPolicyError } from './auth/password';
 import { AuthError } from './auth/service';
 import { HttpError, type HttpErrorStatus } from './http/errors';
@@ -21,7 +22,7 @@ const AUTH_STATUS: Record<AuthError['code'], HttpErrorStatus> = {
   LOCKED: 429,
 };
 
-const respond = (status: HttpErrorStatus, code: string, message: string): ErrorResponse => ({
+const respond = (status: HttpErrorStatus, code: ServerErrorCode | DomainErrorCode, message: string): ErrorResponse => ({
   status,
   body: { error: { code, message } },
 });

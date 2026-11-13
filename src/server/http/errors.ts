@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import type { z } from 'zod';
+import type { ServerErrorCode } from '../../shared/errors';
 
 export type HttpErrorStatus = 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 500;
 
@@ -7,9 +8,9 @@ export type HttpErrorStatus = 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 50
 export class HttpError extends Error {
   override readonly name = 'HttpError';
   readonly status: HttpErrorStatus;
-  readonly code: string;
+  readonly code: ServerErrorCode;
 
-  constructor(status: HttpErrorStatus, code: string, message: string) {
+  constructor(status: HttpErrorStatus, code: ServerErrorCode, message: string) {
     super(message);
     this.status = status;
     this.code = code;
