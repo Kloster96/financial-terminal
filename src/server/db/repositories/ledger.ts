@@ -71,15 +71,33 @@ export function findReversal(db: Database, id: string): Transaction | undefined 
   return row ? getTransaction(db, row.id) : undefined;
 }
 
+export const MOVEMENT_SORTS = ['date', 'description', 'category', 'account', 'amount'] as const;
+export type MovementSort = (typeof MOVEMENT_SORTS)[number];
+
 export interface MovementFilters {
   readonly accountId?: string;
   readonly type?: string;
   readonly from?: string;
   readonly to?: string;
   readonly text?: string;
+  readonly sort?: MovementSort;
+  readonly dir?: 'asc' | 'desc';
   readonly limit: number;
   readonly offset: number;
 }
+
+// Whitelisted ORDER BY clauses (never interpolate user input). Ties fall back to newest first.
+const NEWEST = 't.booked_on DESC, t.created_at DESC, t.id DESC';
+const ORDER_BY: Record<MovementSort, (dir: 'ASC' | 'DESC') => string> = {
+  date: (dir) => `t.booked_on ${dir}, t.created_at ${dir}, t.id ${dir}`,
+  description: (dir) => `t.description COLLATE NOCASE ${dir}, ${NEWEST}`,
+  category: (dir) => `t.category IS NULL, t.category COLLATE NOCASE ${dir}, ${NEWEST}`,
+  account: (dir) => `account_label COLLATE NOCASE ${dir}, ${NEWEST}`,
+  amount: (dir) => `shown_amount ${dir}, ${NEWEST}`,
+};
+
+const ASSET_LINES = `FROM transaction_lines l JOIN accounts a ON a.id = l.account_id
+  WHERE l.transaction_id = t.id AND a.kind IN ('cash', 'investment', 'receivable')`;
 
 export interface MovementRow {
   id: string;
@@ -103,15 +121,23 @@ export interface MovementLineRow {
 export function listMovementRows(db: Database, filters: MovementFilters): { rows: MovementRow[]; lines: MovementLineRow[] } {
   const rows = db
     .prepare(
-      `SELECT t.id, t.type, t.booked_on, t.description, c.name AS category, t.reverses_id,
-              (SELECT r.id FROM transactions r WHERE r.reverses_id = t.id) AS reversed_by
-       FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+      `SELECT * FROM (
+         SELECT t.id, t.type, t.booked_on, t.description, t.created_at, c.name AS category, t.reverses_id,
+                (SELECT r.id FROM transactions r WHERE r.reverses_id = t.id) AS reversed_by,
+                -- The account shown in the table: the source of the money, else its destination.
+                (SELECT a.name ${ASSET_LINES} ORDER BY l.amount_minor ASC LIMIT 1) AS account_label,
+                -- The signed amount shown: negative when the patrimony shrinks.
+                CASE WHEN (SELECT COALESCE(SUM(l.amount_minor), 0) ${ASSET_LINES}) < 0
+                     THEN -(SELECT MAX(ABS(amount_minor)) FROM transaction_lines WHERE transaction_id = t.id)
+                     ELSE (SELECT MAX(ABS(amount_minor)) FROM transaction_lines WHERE transaction_id = t.id) END AS shown_amount
+         FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
        WHERE ($accountId IS NULL OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.transaction_id = t.id AND l.account_id = $accountId))
          AND ($type IS NULL OR t.type = $type)
          AND ($from IS NULL OR t.booked_on >= $from)
          AND ($to IS NULL OR t.booked_on <= $to)
          AND ($text IS NULL OR t.description LIKE '%' || $text || '%')
-       ORDER BY t.booked_on DESC, t.created_at DESC, t.id DESC
+       ) t
+       ORDER BY ${ORDER_BY[filters.sort ?? 'date'](filters.dir === 'asc' ? 'ASC' : 'DESC')}
        LIMIT $limit OFFSET $offset`,
     )
     .all({

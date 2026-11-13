@@ -174,7 +174,7 @@ describe('movement list', () => {
     await post('transfer', { fromAccountId: galicia, toAccountId: mercadoPago, amount: '500000', bookedOn: '2026-11-07', description: 'Ahorro' });
   });
 
-  type Movement = { type: string; bookedOn: string; description: string; amount: string; patrimonyEffect: string; from: string | null; to: string | null; reversible: boolean };
+  type Movement = { type: string; bookedOn: string; description: string; category: string | null; amount: string; patrimonyEffect: string; from: string | null; to: string | null; reversible: boolean };
   const list = async (query = '') => ((await client.request(`/api/transactions${query}`)).body as { movements: Movement[]; hasMore: boolean }).movements;
 
   it('lists newest first with derived origin, destination and patrimony effect', async () => {
@@ -204,6 +204,30 @@ describe('movement list', () => {
     '?limit=500',
     '?offset=-1',
   ])('rejects invalid filter %s with 400', async (query) => {
+    expect((await client.request(`/api/transactions${query}`)).status).toBe(400);
+  });
+
+  it.each([
+    ['?sort=amount&dir=desc', ['opening_balance', 'transfer', 'income', 'expense']],
+    ['?sort=amount&dir=asc', ['expense', 'income', 'transfer', 'opening_balance']],
+    ['?sort=description&dir=asc', ['opening_balance', 'transfer', 'expense', 'income']],
+    ['?sort=account&dir=asc', ['transfer', 'income', 'opening_balance', 'expense']],
+    ['?sort=date&dir=asc', ['opening_balance', 'income', 'expense', 'transfer']],
+  ])('sorts on the server so pagination stays correct (%s)', async (query, expected) => {
+    expect((await list(query)).map((m) => m.type)).toEqual(expected);
+  });
+
+  it('sorts by category with uncategorized movements last', async () => {
+    const created = await client.request('/api/categories', { method: 'POST', idempotencyKey: client.nextKey(), body: { name: 'Bar', direction: 'expense' } });
+    await client.request('/api/transactions/expense', {
+      method: 'POST',
+      idempotencyKey: client.nextKey(),
+      body: { accountId: mercadoPago, amount: '5', bookedOn: '2026-11-08', categoryId: (created.body as { id: string }).id },
+    });
+    expect((await list('?sort=category&dir=asc'))[0]?.category).toBe('Bar');
+  });
+
+  it.each(['?sort=balance', '?dir=sideways'])('rejects invalid sort %s', async (query) => {
     expect((await client.request(`/api/transactions${query}`)).status).toBe(400);
   });
 
