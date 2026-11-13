@@ -17,6 +17,9 @@ export const SERVER_ERROR_CODES = [
   'ALREADY_SET_UP',
   'INVALID_CREDENTIALS',
   'LOCKED',
+  'ACCOUNT_NOT_EMPTY',
+  'ACCOUNT_ARCHIVED',
+  'UNKNOWN_CATEGORY',
 ] as const;
 export type ServerErrorCode = (typeof SERVER_ERROR_CODES)[number];
 

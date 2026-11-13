@@ -101,6 +101,8 @@ const REVERSIBLE_TYPES: ReadonlySet<TransactionType> = new Set([
   'fx_exchange',
 ]);
 
+export const isReversibleType = (type: TransactionType): boolean => REVERSIBLE_TYPES.has(type);
+
 /** Corrections never edit history: they add the exact opposite transaction. */
 export function reverseTransaction(
   original: Transaction,

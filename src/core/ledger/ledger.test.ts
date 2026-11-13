@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { accounts, allAccounts, ars, d } from '../__fixtures__/accounts';
 import { expectDomainError } from '../__fixtures__/assertions';
 import { fromMajor } from '../money/money';
-import { computeBalances, createTransaction, reverseTransaction } from './ledger';
+import { computeBalances, createTransaction, isReversibleType, reverseTransaction } from './ledger';
 
 const opening = createTransaction({
   id: 'tx-1',
@@ -188,6 +188,12 @@ describe('reverseTransaction', () => {
       expectDomainError(() => reverseTransaction(tx, { id: 'tx-r', bookedOn: d('2026-01-02') }, [tx]), 'NOT_REVERSIBLE');
     },
   );
+
+  it('tells which types can be reversed directly', () => {
+    expect(isReversibleType('transfer')).toBe(true);
+    expect(isReversibleType('fd_maturity')).toBe(false);
+    expect(isReversibleType('reversal')).toBe(false);
+  });
 
   it('refuses to reverse a reversal', () => {
     expectDomainError(

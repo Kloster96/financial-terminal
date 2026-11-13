@@ -2,18 +2,21 @@ import type { Database } from '../connection';
 
 export interface Settings {
   readonly timezone: string;
+  readonly baseCurrency: string;
   readonly lanEnabled: boolean;
   readonly sessionIdleMinutes: number;
 }
 
 export function getSettings(db: Database): Settings {
-  const row = db.prepare('SELECT timezone, lan_enabled, session_idle_minutes FROM app_settings WHERE id = 1').get() as {
+  const row = db.prepare('SELECT timezone, base_currency, lan_enabled, session_idle_minutes FROM app_settings WHERE id = 1').get() as {
     timezone: string;
+    base_currency: string;
     lan_enabled: bigint;
     session_idle_minutes: bigint;
   };
   return {
     timezone: row.timezone,
+    baseCurrency: row.base_currency,
     lanEnabled: row.lan_enabled === 1n,
     sessionIdleMinutes: Number(row.session_idle_minutes),
   };

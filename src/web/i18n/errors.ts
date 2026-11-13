@@ -62,6 +62,9 @@ export const ERROR_MESSAGES: Record<ApiErrorCode, Message> = {
   SETUP_REQUIRED: text('Primero hay que crear una contraseña o un PIN.'),
   ALREADY_SET_UP: text('Ya hay una contraseña configurada.'),
   INVALID_CREDENTIALS: text('Contraseña o PIN incorrecto.'),
+  ACCOUNT_NOT_EMPTY: text('Solo se puede archivar una cuenta con saldo cero. Primero hay que transferir o gastar lo que tiene.'),
+  ACCOUNT_ARCHIVED: text('La cuenta está archivada. Hay que reactivarla para usarla.'),
+  UNKNOWN_CATEGORY: text('La categoría elegida no existe.'),
   LOCKED: ({ retryAfterSeconds }) =>
     `Demasiados intentos fallidos. Se podrá volver a intentar en ${formatWait(retryAfterSeconds)}.`,
   // Client
