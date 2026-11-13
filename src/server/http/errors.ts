@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import type { z } from 'zod';
 
-export type HttpErrorStatus = 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500;
+export type HttpErrorStatus = 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 500;
 
 /** An error that already knows its HTTP status and public code. */
 export class HttpError extends Error {

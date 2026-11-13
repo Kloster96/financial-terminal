@@ -40,9 +40,18 @@ describe('createApp', () => {
         throw new Error('disk path /secret/financial.db unreadable');
       },
     } as unknown as Database;
-    const res = await createApp({ db: brokenDb }).request('/api/health');
+    const logged: unknown[] = [];
+    const res = await createApp({ db: brokenDb, logError: (e) => logged.push(e) }).request('/api/health');
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: { code: 'INTERNAL_ERROR', message: 'Unexpected error' } });
+    expect(logged).toHaveLength(1);
+    expect((logged[0] as Error).message).toContain('unreadable');
+  });
+
+  it('does not log expected client errors as failures', async () => {
+    const logged: unknown[] = [];
+    await createApp({ db: createTestDb(), logError: (e) => logged.push(e) }).request('/api/nope');
+    expect(logged).toEqual([]);
   });
 });
 

@@ -120,6 +120,16 @@ describe('first run and login', () => {
     expect(((await malformed.json()) as { error: { code: string } }).error.code).toBe('VALIDATION_ERROR');
   });
 
+  it('rejects oversized bodies before buffering them (memory DoS)', async () => {
+    const res = await app().request('/api/auth/login', {
+      method: 'POST',
+      headers: { Host: 'localhost:4280', Origin: ORIGIN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret: 'x'.repeat(1024 * 1024) }),
+    });
+    expect(res.status).toBe(413);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('PAYLOAD_TOO_LARGE');
+  });
+
   it('rejects a body that is not JSON', async () => {
     const res = await app().request('/api/auth/login', {
       method: 'POST',
@@ -155,7 +165,9 @@ describe('first run and login', () => {
     await setUp();
     loopback = false;
     const statuses = await Promise.all(
-      Array.from({ length: 30 }, () => request('/api/auth/login', { method: 'POST', body: { secret: '000000' } }).then((r) => r.status)),
+      Array.from({ length: 30 }, () =>
+        Promise.resolve(request('/api/auth/login', { method: 'POST', body: { secret: '000000' } })).then((r) => r.status),
+      ),
     );
     expect(statuses.filter((s) => s === 401)).toHaveLength(5);
     expect(statuses.filter((s) => s === 429)).toHaveLength(25);
