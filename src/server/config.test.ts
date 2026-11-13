@@ -1,6 +1,6 @@
 import type { NetworkInterfaceInfo } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { isLoopbackAddress, lanAddresses, listenHostname, parsePort, resolveDataDir } from './config';
+import { isLoopbackAddress, lanAddresses, listenAddresses, parsePort, resolveDataDir } from './config';
 
 describe('resolveDataDir', () => {
   it('uses %APPDATA% on Windows, never the program folder', () => {
@@ -28,7 +28,7 @@ describe('network helpers', () => {
   const iface = (address: string, family: 'IPv4' | 'IPv6', internal = false) =>
     ({ address, family, internal, netmask: '', mac: '', cidr: null }) as NetworkInterfaceInfo;
 
-  it('lists external IPv4 addresses only, skipping loopback and link-local', () => {
+  it('lists private IPv4 addresses only, skipping loopback, link-local and IPv6', () => {
     expect(
       lanAddresses({
         lo: [iface('127.0.0.1', 'IPv4', true)],
@@ -50,9 +50,21 @@ describe('network helpers', () => {
     expect(isLoopbackAddress(address)).toBe(expected);
   });
 
-  it('binds to localhost unless LAN access is enabled', () => {
-    expect(listenHostname(false)).toBe('127.0.0.1');
-    expect(listenHostname(true)).toBe('0.0.0.0');
+  it('binds to localhost, plus the private LAN addresses only when LAN access is enabled (never 0.0.0.0)', () => {
+    expect(listenAddresses(false, ['192.168.1.20'])).toEqual(['127.0.0.1']);
+    expect(listenAddresses(true, ['192.168.1.20', '10.0.0.5'])).toEqual(['127.0.0.1', '192.168.1.20', '10.0.0.5']);
+  });
+
+  it.each([
+    ['192.168.1.20', true],
+    ['10.0.0.5', true],
+    ['172.16.0.1', true],
+    ['172.31.255.254', true],
+    ['172.32.0.1', false],
+    ['100.64.0.1', false],
+    ['8.8.8.8', false],
+  ])('treats %s as a private home-network address: %s', (address, expected) => {
+    expect(lanAddresses({ nic: [iface(address, 'IPv4')] })).toEqual(expected ? [address] : []);
   });
 
   it('reads the port from FT_PORT, defaulting to 4280', () => {

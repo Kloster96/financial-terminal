@@ -1211,11 +1211,11 @@ Todo bajo `/api`, JSON. Los POST que mutan exigen `Idempotency-Key`.
 
 | Riesgo | Medida |
 |--------|--------|
-| Fuerza bruta (un PIN de 4 dígitos se prueba entero en minutos) | Mínimo 6 dígitos (PIN) o 10 caracteres (contraseña); demora creciente y bloqueo temporal tras 5 fallos, guardado en `app_user` |
+| Fuerza bruta (un PIN de 4 dígitos se prueba entero en minutos) | Mínimo 6 dígitos (PIN) o 10 caracteres (contraseña); bloqueo creciente tras 5 fallos, guardado en `app_user`. El intento se cobra **antes** de verificar el hash, así que los intentos concurrentes no pueden saltear el contador. **Contadores separados para la PC y la red**: alguien en la WiFi puede bloquear el acceso desde el celular, nunca al dueño en la PC. Cuerpos de request limitados a 64 KiB |
 | Robo de sesión | Token aleatorio de 256 bits en cookie `httpOnly` + `SameSite=Strict`; en la base solo su SHA-256; expiración por inactividad y absoluta; logout borra la fila |
 | CSRF | `SameSite=Strict` + verificación del header `Origin` en todo POST/PATCH |
 | DNS rebinding (una web externa apuntando a `localhost`) | Allowlist del header `Host`: `localhost`, `127.0.0.1` y la IP LAN detectada |
-| Exposición en la red | Por defecto escucha solo en `127.0.0.1`. El acceso desde el celular se activa en Configuración y desde ahí escucha en la IP LAN |
+| Exposición en la red | Por defecto escucha solo en `127.0.0.1`. Con el acceso desde el celular activado, escucha además en las IPs **privadas** de la LAN (192.168.x, 10.x, 172.16–31.x), **nunca en `0.0.0.0`** (que expondría la app en VPNs, switches virtuales o una WiFi pública). Desactivarlo cierra los sockets de la LAN al instante; activarlo requiere reiniciar |
 | XSS | CSP estricta en las respuestas del servidor (`default-src 'self'`) |
 | **HTTP en la LAN** | Sin TLS, la contraseña y la cookie viajan en claro por la WiFi. Es aceptable en una red doméstica con WPA2/WPA3 y queda documentado. HTTPS en LAN exigiría instalar un certificado propio en el celular (difícil para un usuario no técnico): se evalúa después de v1 |
 

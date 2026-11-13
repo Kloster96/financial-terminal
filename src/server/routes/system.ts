@@ -7,24 +7,26 @@ import type { AppEnv } from '../http/session';
 
 export interface NetworkDeps {
   readonly port: number;
-  /** IPv4 addresses of this PC on the local network. */
-  readonly lanAddresses: () => string[];
-  /** Whether the running process is bound to the LAN (decided at startup). */
-  readonly listeningOnLan?: boolean;
+  /** Private IPv4 addresses of this PC on the local network. */
+  readonly lanAddresses?: () => string[];
+  /** Whether the running process currently serves the LAN. */
+  readonly isListeningOnLan?: () => boolean;
+  /** Stops serving the LAN immediately. Turning LAN on still needs a restart to bind. */
+  readonly closeLan?: () => void | Promise<void>;
 }
 
 export function systemRoutes(db: Database, now: () => Date, network: NetworkDeps): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
-  const listeningOnLan = network.listeningOnLan ?? false;
+  const onLan = () => network.isListeningOnLan?.() ?? false;
 
   routes.get('/system/network', (c) => {
     const { lanEnabled } = getSettings(db);
     const status: NetworkStatus = {
       lanEnabled,
-      listening: listeningOnLan ? 'lan' : 'localhost',
+      listening: onLan() ? 'lan' : 'localhost',
       urls: [
         `http://localhost:${network.port}`,
-        ...(lanEnabled ? network.lanAddresses().map((ip) => `http://${ip}:${network.port}`) : []),
+        ...(lanEnabled ? (network.lanAddresses?.() ?? []).map((ip) => `http://${ip}:${network.port}`) : []),
       ],
     };
     return c.json(status);
@@ -33,7 +35,8 @@ export function systemRoutes(db: Database, now: () => Date, network: NetworkDeps
   routes.put('/settings/lan', async (c) => {
     const { enabled } = await parseBody(c, lanSettingSchema);
     setLanEnabled(db, enabled, now());
-    return c.json({ lanEnabled: enabled, restartRequired: enabled !== listeningOnLan });
+    if (!enabled && onLan()) await network.closeLan?.();
+    return c.json({ lanEnabled: enabled, restartRequired: enabled && !onLan() });
   });
 
   return routes;

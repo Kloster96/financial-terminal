@@ -31,11 +31,17 @@ export function parsePort(env: Env): number {
   return port;
 }
 
-/** IPv4 addresses a phone on the same Wi-Fi can reach (no loopback, no 169.254 link-local). */
+/** RFC 1918 ranges: the addresses a home router hands out. Public and CGNAT ranges are excluded. */
+function isPrivateIPv4(address: string): boolean {
+  const [a, b] = address.split('.').map(Number) as [number, number];
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
+/** Private IPv4 addresses a phone on the same Wi-Fi can reach. */
 export function lanAddresses(interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>): string[] {
   return Object.values(interfaces)
     .flatMap((infos) => infos ?? [])
-    .filter((info) => info.family === 'IPv4' && !info.internal && !info.address.startsWith('169.254.'))
+    .filter((info) => info.family === 'IPv4' && !info.internal && isPrivateIPv4(info.address))
     .map((info) => info.address);
 }
 
@@ -44,5 +50,9 @@ export function isLoopbackAddress(address: string | undefined): boolean {
   return address === '::1' || address.startsWith('127.') || address.startsWith('::ffff:127.');
 }
 
-/** Localhost only by default; the LAN is opt-in from Settings (ADR 0013). */
-export const listenHostname = (lanEnabled: boolean): string => (lanEnabled ? '0.0.0.0' : '127.0.0.1');
+/**
+ * Localhost only by default; with LAN access on, also the private LAN addresses. Never 0.0.0.0,
+ * which would expose the app on VPNs, virtual switches and any public Wi-Fi (security review).
+ */
+export const listenAddresses = (lanEnabled: boolean, lan: readonly string[]): string[] =>
+  lanEnabled ? ['127.0.0.1', ...lan] : ['127.0.0.1'];

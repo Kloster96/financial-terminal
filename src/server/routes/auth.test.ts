@@ -244,4 +244,38 @@ describe('LAN access settings', () => {
     const off = await request('/api/settings/lan', { method: 'PUT', cookie, body: { enabled: false } });
     expect(await off.json()).toEqual({ lanEnabled: false, restartRequired: false });
   });
+
+  it('stops listening on the LAN immediately when LAN access is turned off', async () => {
+    let onLan = true;
+    let closed = 0;
+    const lanApp = app({
+      network: {
+        port: 4280,
+        lanAddresses: () => ['192.168.1.20'],
+        isLoopbackRequest: () => loopback,
+        isListeningOnLan: () => onLan,
+        closeLan: () => {
+          closed++;
+          onLan = false;
+        },
+      },
+    });
+    db.prepare('UPDATE app_settings SET lan_enabled = 1').run();
+    const cookie = sessionCookie(
+      await lanApp.request('/api/auth/setup', {
+        method: 'POST',
+        headers: { Host: 'localhost:4280', Origin: ORIGIN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'pin', secret: '482915' }),
+      }),
+    );
+    const res = await lanApp.request('/api/settings/lan', {
+      method: 'PUT',
+      headers: { Host: 'localhost:4280', Origin: ORIGIN, 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ enabled: false }),
+    });
+    expect(await res.json()).toEqual({ lanEnabled: false, restartRequired: false });
+    expect(closed).toBe(1);
+    const status = await lanApp.request('/api/system/network', { headers: { Host: 'localhost:4280', Cookie: cookie } });
+    expect(((await status.json()) as { listening: string }).listening).toBe('localhost');
+  });
 });
