@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ChartLine, Clock, Ellipsis, FileText, Landmark, LayoutDashboard, Settings, Target, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, ChartLine, Clock, Ellipsis, FileText, Landmark, LayoutDashboard, Settings, Target, Wallet, type LucideIcon } from 'lucide-react';
 
 export interface NavItem {
   readonly to: string;
@@ -17,6 +17,7 @@ export const PRIMARY_NAV: readonly NavItem[] = [
 
 /** What lives under "Más" on phones; shown directly in the PC sidebar (spec §11). */
 export const SECONDARY_NAV: readonly NavItem[] = [
+  { to: '/cuentas', label: 'Cuentas', icon: Wallet },
   { to: '/proyecciones', label: 'Proyecciones', icon: ChartLine },
   { to: '/historial', label: 'Historial', icon: Clock },
   { to: '/reportes', label: 'Reportes', icon: FileText },

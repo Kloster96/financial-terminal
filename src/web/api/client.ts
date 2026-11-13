@@ -15,8 +15,10 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  readonly method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly body?: unknown;
+  /** Operation id for idempotent writes; reuse it when retrying the same submission (ADR 0011). */
+  readonly idempotencyKey?: string;
 }
 
 async function readErrorBody(response: Response): Promise<ApiErrorBody | undefined> {
@@ -37,7 +39,10 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     response = await fetch(`/api${path}`, {
       method: options.method ?? 'GET',
       credentials: 'same-origin',
-      headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : {},
+      headers: {
+        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+      },
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
     });
   } catch {

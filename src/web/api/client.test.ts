@@ -20,6 +20,14 @@ describe('apiFetch', () => {
     expect(init.body).toBe('{"secret":"482915"}');
   });
 
+  it('sends the operation id as Idempotency-Key and supports PATCH', async () => {
+    const fetchSpy = respond(201, { id: 'x' });
+    await apiFetch('/accounts', { method: 'POST', body: { name: 'Galicia' }, idempotencyKey: 'op-123' });
+    expect(new Headers((fetchSpy.mock.calls[0] as [string, RequestInit])[1].headers).get('Idempotency-Key')).toBe('op-123');
+    respond(200, {});
+    await apiFetch('/accounts/x', { method: 'PATCH', body: { archived: true } });
+  });
+
   it('returns undefined for 204 responses', async () => {
     respond(204, undefined);
     await expect(apiFetch('/auth/logout', { method: 'POST' })).resolves.toBeUndefined();

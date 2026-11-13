@@ -14,7 +14,8 @@ const targets = [
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
-  workers: targets.length,
+  // Spec files share each project's server and data, so they run one at a time.
+  workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
