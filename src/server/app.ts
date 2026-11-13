@@ -8,6 +8,7 @@ import { hostGuard, originGuard, securityHeaders } from './http/security';
 import { requireSession, type AppEnv } from './http/session';
 import { authRoutes } from './routes/auth';
 import { systemRoutes, type NetworkDeps } from './routes/system';
+import { mountWebAssets, type WebAssets } from './web-assets';
 
 export interface AppDeps {
   readonly db: Database;
@@ -18,6 +19,8 @@ export interface AppDeps {
   };
   /** Receives unexpected (500) errors; clients only ever see a generic message. */
   readonly logError?: (error: unknown) => void;
+  /** The compiled frontend; omitted in API-only tests. */
+  readonly webAssets?: WebAssets;
 }
 
 // No legitimate request body comes close; reject before buffering to avoid memory exhaustion.
@@ -26,7 +29,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 /** Composes the HTTP app. Kept free of I/O setup so tests can drive it with `app.request()`. */
-export function createApp({ db, now = () => new Date(), network, logError = console.error }: AppDeps): Hono<AppEnv> {
+export function createApp({ db, now = () => new Date(), network, logError = console.error, webAssets }: AppDeps): Hono<AppEnv> {
   const net = { port: 4280, lanAddresses: () => [], isLoopbackRequest: () => false, ...network };
   const allowedHosts = () => new Set([...LOCAL_HOSTS, ...(getSettings(db).lanEnabled ? net.lanAddresses() : [])]);
 
@@ -56,6 +59,7 @@ export function createApp({ db, now = () => new Date(), network, logError = cons
   api.route('/', systemRoutes(db, now, net));
 
   app.route('/api', api);
+  if (webAssets) mountWebAssets(app as unknown as Hono, webAssets);
   // Hono ignores notFound on mounted sub-apps, so the API 404 lives on the root app.
   app.notFound((c) => {
     if (c.req.path.startsWith('/api/')) throw new HttpError(404, 'NOT_FOUND', 'Not found');

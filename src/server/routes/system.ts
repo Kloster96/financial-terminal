@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
-import { lanSettingSchema, type NetworkStatus } from '../../shared/schemas/settings';
+import { lanSettingSchema, sessionIdleSchema, type AppSettings, type NetworkStatus } from '../../shared/schemas/settings';
 import type { Database } from '../db/connection';
-import { getSettings, setLanEnabled } from '../db/repositories/settings';
+import { getSettings, setLanEnabled, setSessionIdleMinutes } from '../db/repositories/settings';
 import { parseBody } from '../http/errors';
 import type { AppEnv } from '../http/session';
 
@@ -30,6 +30,18 @@ export function systemRoutes(db: Database, now: () => Date, network: NetworkDeps
       ],
     };
     return c.json(status);
+  });
+
+  routes.get('/settings', (c) => {
+    const { sessionIdleMinutes, lanEnabled } = getSettings(db);
+    const settings: AppSettings = { sessionIdleMinutes, lanEnabled };
+    return c.json(settings);
+  });
+
+  routes.put('/settings/session-idle', async (c) => {
+    const { minutes } = await parseBody(c, sessionIdleSchema);
+    setSessionIdleMinutes(db, minutes, now());
+    return c.json({ sessionIdleMinutes: minutes });
   });
 
   routes.put('/settings/lan', async (c) => {

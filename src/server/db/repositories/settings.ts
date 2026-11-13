@@ -19,6 +19,10 @@ export function getSettings(db: Database): Settings {
   };
 }
 
+export function setSessionIdleMinutes(db: Database, minutes: number, now: Date): void {
+  db.prepare('UPDATE app_settings SET session_idle_minutes = ?, updated_at = ? WHERE id = 1').run(minutes, now.toISOString());
+}
+
 export function setLanEnabled(db: Database, enabled: boolean, now: Date): void {
   db.prepare('UPDATE app_settings SET lan_enabled = ?, updated_at = ? WHERE id = 1').run(enabled ? 1 : 0, now.toISOString());
 }

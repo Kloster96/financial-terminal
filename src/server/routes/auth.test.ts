@@ -240,6 +240,26 @@ describe('sessions on protected routes', () => {
   });
 });
 
+describe('session idle setting', () => {
+  it('reads and changes the idle timeout among the allowed options only', async () => {
+    const cookie = await setUp();
+    expect(await (await request('/api/settings', { cookie })).json()).toEqual({ sessionIdleMinutes: 30, lanEnabled: false });
+
+    const changed = await request('/api/settings/session-idle', { method: 'PUT', cookie, body: { minutes: 120 } });
+    expect(await changed.json()).toEqual({ sessionIdleMinutes: 120 });
+
+    const invalid = await request('/api/settings/session-idle', { method: 'PUT', cookie, body: { minutes: 45 } });
+    expect(invalid.status).toBe(400);
+  });
+
+  it('applies the new timeout to existing sessions', async () => {
+    const cookie = await setUp();
+    await request('/api/settings/session-idle', { method: 'PUT', cookie, body: { minutes: 15 } });
+    now = new Date(now.getTime() + 16 * 60_000);
+    expect((await request('/api/settings', { cookie })).status).toBe(401);
+  });
+});
+
 describe('LAN access settings', () => {
   it('reports LAN state and URLs, and asks for a restart after toggling', async () => {
     const cookie = await setUp();
