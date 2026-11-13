@@ -2,7 +2,7 @@
 
 Aplicación **local y monousuario** para administrar un patrimonio personal: cuentas, movimientos, plazos fijos, dinero pendiente, objetivos y evolución anual. Corre en la PC del usuario y se puede abrir desde el celular por la WiFi de la casa. La precisión matemática y la integridad de los datos están por encima de todo.
 
-> **Estado:** en desarrollo. Etapas 0 a 5 de 12 terminadas: motor financiero, servidor y base, login y seguridad, frontend base, cuentas y movimientos.
+> **Estado:** en desarrollo. Etapas 0 a 6 de 12 terminadas: motor financiero, servidor y base, login y seguridad, frontend base, cuentas y movimientos, dinero pendiente y préstamos.
 
 <!-- Etapa 11: capturas PC/celular -->
 

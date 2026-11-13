@@ -1249,7 +1249,7 @@ Todo bajo `/api`, JSON. Los POST que mutan exigen `Idempotency-Key`.
 | 3 | **ESLint con reglas de capas** (pendiente de la Etapa 0). Auth y seguridad: primer arranque con contraseña/PIN, argon2id, sesiones, rate limit, guards de `Host`/`Origin`, CSP, LAN opcional, comando `reset-password` | ✅ |
 | 4 ✅ | Frontend base: Vite + React + Tailwind, design system, layouts PC/celular, login. **Interfaz en español** con traducción de códigos de error (§8.14). **Configuración → Seguridad**: cambiar contraseña/PIN, tiempo de inactividad (15 min / 30 min / 2 h / 8 h), cerrar sesión. **Paleta de metas** (tokens + test automático de distancia contra los colores de estado y de contraste) y **registro de íconos** de metas. Playwright configurado. **E2E: login** | |
 | 5 ✅ | Cuentas, saldo inicial, movimientos, corrección por reversión. **E2E: registrar movimiento** | |
-| 6 | Dinero pendiente + préstamo otorgado (acreditar, anular). **E2E: acreditar pendiente** | |
+| 6 ✅ | Dinero pendiente + préstamo otorgado (acreditar, anular). **E2E: acreditar pendiente** | |
 | 7 | Plazos fijos (constituir, vencer, renovar, anular) + job de vencimientos. **E2E: constituir PF** | |
 | 8 | Objetivos (módulos 01 y 02) **totalmente editables desde la UI**: crear, editar nombre, monto y fechas, reordenar, archivar y desarchivar; selector de color y de ícono; opción "usar el color de la meta en la barra" en Configuración. + cierre mensual + período anual. **E2E: crear y editar una meta** | |
 | 9 | Dashboard con los 3 módulos (tarjetas con el color y el ícono de cada meta) + exportación CSV/XLSX. **E2E: dashboard (CASO 7)** | |
