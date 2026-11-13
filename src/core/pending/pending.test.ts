@@ -3,7 +3,7 @@ import { accounts, allAccounts, ars, d } from '../__fixtures__/accounts';
 import { expectDomainError } from '../__fixtures__/assertions';
 import { postOpeningBalance } from '../ledger/postings';
 import { patrimonyFromLedger } from '../patrimony/patrimony';
-import { creditPending, lendMoney, recognizePendingInterest } from './pending';
+import { creditPending, lendMoney, recognizePendingInterest, voidPending } from './pending';
 
 const opening = postOpeningBalance({
   id: 'tx-0',
@@ -95,6 +95,28 @@ describe('recognizePendingInterest', () => {
         }),
       'INVALID_ACCOUNT_KIND',
     );
+  });
+});
+
+describe('voidPending', () => {
+  it('reverses the original transaction and cancels the receivable', () => {
+    const voided = voidPending(loan.pending, loan.transaction, { txId: 'tx-void', bookedOn: d('2026-11-12') });
+    expect(voided.pending).toMatchObject({ status: 'cancelled', voidedTxId: 'tx-void' });
+    expect(voided.transaction).toMatchObject({ type: 'reversal', reversesId: 'tx-loan' });
+    const ledger = [opening, loan.transaction, voided.transaction];
+    expect(patrimonyFromLedger(allAccounts, ledger, 'ARS')).toMatchObject({ total: ars('1000000'), pendingLoans: ars('0'), available: ars('1000000') });
+  });
+
+  it('only voids open receivables, with their own original transaction', () => {
+    const credited = creditPending(loan.pending, { txId: 'tx-c', creditedOn: d('2026-12-01'), receivable: accounts.pendingLoans, to: accounts.galicia });
+    expectDomainError(() => voidPending(credited.pending, loan.transaction, { txId: 'tx-v', bookedOn: d('2026-12-02') }), 'PENDING_NOT_OPEN');
+    expectDomainError(() => voidPending(loan.pending, opening, { txId: 'tx-v', bookedOn: d('2026-12-02') }), 'INVALID_TRANSACTION');
+  });
+
+  it('refuses receivables born from a fixed deposit maturity: reversing it would also undo the principal', () => {
+    const fromMaturity = { ...loan.pending, recognizedTxId: 'tx-fd' };
+    const maturity = { ...loan.transaction, id: 'tx-fd', type: 'fd_maturity' as const };
+    expectDomainError(() => voidPending(fromMaturity, maturity, { txId: 'tx-v', bookedOn: d('2026-12-02') }), 'NOT_REVERSIBLE');
   });
 });
 

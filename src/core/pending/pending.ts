@@ -1,7 +1,8 @@
 import { DomainError } from '../errors';
+import { createTransaction } from '../ledger/ledger';
 import { postBetween, postLoanOut, requireKind } from '../ledger/postings';
 import type { Account, SystemRole, Transaction } from '../ledger/types';
-import type { Money } from '../money/money';
+import { negate, type Money } from '../money/money';
 import type { LocalDate } from '../time/local-date';
 
 export type PendingKind = 'interest' | 'loan_return';
@@ -20,6 +21,7 @@ export interface PendingReceivable {
   readonly creditedTxId?: string;
   readonly creditedOn?: LocalDate;
   readonly creditedToAccountId?: string;
+  readonly voidedTxId?: string;
 }
 
 export interface PendingDetails {
@@ -107,4 +109,35 @@ export function creditPending(
     }),
     transaction,
   };
+}
+
+/**
+ * Undoes a receivable registered by mistake: reverses the transaction that created it and marks
+ * it cancelled. Raw reversal is blocked for these types because the entity must change too.
+ * Receivables born from a fixed deposit maturity are refused: reversing that transaction would
+ * also undo the principal.
+ */
+export function voidPending(
+  pending: PendingReceivable,
+  recognition: Transaction,
+  input: { readonly txId: string; readonly bookedOn: LocalDate },
+): PendingResult {
+  if (pending.status !== 'pending') {
+    throw new DomainError('PENDING_NOT_OPEN', `Pending ${pending.id} is already ${pending.status}`);
+  }
+  if (recognition.id !== pending.recognizedTxId) {
+    throw new DomainError('INVALID_TRANSACTION', `${recognition.id} did not create pending ${pending.id}`);
+  }
+  if (recognition.type !== 'loan_out' && recognition.type !== 'pending_recognition') {
+    throw new DomainError('NOT_REVERSIBLE', `Pending ${pending.id} comes from ${recognition.type}; undo it there`);
+  }
+  const transaction = createTransaction({
+    id: input.txId,
+    type: 'reversal',
+    bookedOn: input.bookedOn,
+    description: pending.concept,
+    reversesId: recognition.id,
+    lines: recognition.lines.map((line) => ({ accountId: line.accountId, amount: negate(line.amount) })),
+  });
+  return { pending: Object.freeze({ ...pending, status: 'cancelled' as const, voidedTxId: input.txId }), transaction };
 }
