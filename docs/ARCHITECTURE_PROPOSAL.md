@@ -1338,3 +1338,10 @@ La PC del usuario es **Windows**. Objetivo: un `.exe` que se ejecute sin instala
 - La guía de usuario lo explica con capturas, y aclara que cualquiera con acceso a la PC puede usarlo: la protección real es la cuenta de Windows del usuario.
 
 **Paleta final de metas (Etapa 4, 2026-11-13).** De los 6 candidatos del ADR 0016, solo `azure` pasó el test, y los otros dos colores que lo pasan son también azules. Los colores reservados del spec (rojo, amarillo, verde, cian y dos violetas) cubren casi toda la rueda de color. Por eso la paleta se eligió con una búsqueda sobre el espacio HSL, con tres condiciones: ΔE2000 ≥ 22 contra cada color reservado, ΔE2000 ≥ 23 entre los colores de la paleta y contraste ≥ 3,5:1 sobre los paneles. El resultado son 7 colores: `ocean` #207AB6, `sage` #508670, `olive` #87A630, `bronze` #867450, `sand` #CDB7AC, `orange` #EC8713 y `magenta` #C61089. `colors.test.ts` hace cumplir las reglas ante cualquier cambio. La implementación del ΔE2000 está validada contra los pares de referencia de Sharma et al. (2005).
+
+### 8.15 Tablas en PC, listas en celular (2026-11-13)
+
+Criterio para todo listado con muchas filas (Movimientos desde la Etapa 5; **Inversiones en la Etapa 7**):
+- **PC y tablet horizontal (≥ 768 px):** tabla con las columnas del spec y **ordenamiento hecho en el servidor**. Ordenar solo la página cargada daría un orden falso apenas haya más de 50 filas. Las columnas de la tabla se ordenan con botones en los encabezados, con `aria-sort`.
+- **Celular:** lista de tarjetas agrupada por fecha, de la más nueva a la más vieja.
+- **Se renderiza una sola de las dos versiones**, con el hook `useMediaQuery`. No se ocultan copias con CSS: así no hay DOM duplicado ni contenido oculto para tecnologías asistivas.

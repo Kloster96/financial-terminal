@@ -14,6 +14,8 @@ export interface MovementFilters {
   q?: string;
   from?: string;
   to?: string;
+  sort?: 'date' | 'description' | 'category' | 'account' | 'amount';
+  dir?: 'asc' | 'desc';
 }
 
 const PAGE_SIZE = 50;

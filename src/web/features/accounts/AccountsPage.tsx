@@ -55,9 +55,36 @@ function CreateAccountForm() {
   );
 }
 
+function RenameForm({ id, current, onDone }: { id: string; current: string; onDone: () => void }) {
+  const update = useUpdateAccount();
+  const [name, setName] = useState(current);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (name.trim() && name.trim() !== current) update.mutate({ id, name: name.trim() }, { onSuccess: onDone });
+    else onDone();
+  };
+  return (
+    <form onSubmit={submit} className="flex w-full flex-col gap-2 md:flex-row md:items-end">
+      <div className="flex-1">
+        <TextField label="Nuevo nombre" value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={80} />
+      </div>
+      <div className="flex gap-2">
+        <Button type="button" variant="secondary" onClick={onDone}>
+          Cancelar
+        </Button>
+        <Button type="submit" disabled={update.isPending}>
+          Guardar
+        </Button>
+      </div>
+      <ErrorMessage message={update.error?.message} />
+    </form>
+  );
+}
+
 export function AccountsPage() {
   const accounts = useAccounts();
   const update = useUpdateAccount();
+  const [renaming, setRenaming] = useState<string>();
   const list = accounts.data?.accounts ?? [];
 
   return (
@@ -69,6 +96,10 @@ export function AccountsPage() {
         <ul className="flex flex-col divide-y divide-line">
           {list.map((account) => (
             <li key={account.id} className={`flex flex-wrap items-center justify-between gap-3 py-3 ${account.archived ? 'opacity-60' : ''}`}>
+              {renaming === account.id ? (
+                <RenameForm id={account.id} current={account.name} onDone={() => setRenaming(undefined)} />
+              ) : (
+              <>
               <div className="min-w-0">
                 <p className="truncate font-medium">{account.name}</p>
                 <p className="text-xs text-muted">
@@ -88,7 +119,12 @@ export function AccountsPage() {
                 >
                   {account.archived ? 'Reactivar' : 'Archivar'}
                 </Button>
+                <Button variant="secondary" className="min-h-9 px-3 text-xs" onClick={() => setRenaming(account.id)}>
+                  Renombrar
+                </Button>
               </div>
+              </>
+              )}
             </li>
           ))}
         </ul>

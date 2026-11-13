@@ -54,7 +54,7 @@ export type TransferRequest = z.infer<typeof transferSchema>;
 export type ReverseRequest = z.infer<typeof reverseSchema>;
 
 /** Movement types the user can register directly in v1. */
-export const MOVEMENT_TYPES = ['opening_balance', 'income', 'expense', 'transfer', 'reversal'] as const;
+export const MOVEMENT_TYPES = ['opening_balance', 'income', 'expense', 'transfer', 'loan_out', 'pending_recognition', 'pending_credit', 'reversal'] as const;
 
 export interface AccountDto {
   id: string;

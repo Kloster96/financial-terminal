@@ -94,3 +94,38 @@ test('filters movements by type', async ({ page, isMobile }) => {
   await page.getByLabel('Tipo').selectOption({ label: 'Todos' });
   await expect(page.getByTestId('movement')).toHaveCount(4);
 });
+
+test('PC shows a sortable table; phones show a list grouped by date', async ({ page, isMobile }) => {
+  await ensureSignedIn(page);
+  await openPrimary(page, isMobile, 'Movimientos');
+  if (isMobile) {
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 3 }).first()).toBeVisible();
+    return;
+  }
+  const table = page.getByRole('table', { name: 'Movimientos' });
+  for (const column of ['Fecha', 'Descripción', 'Categoría', 'Cuenta', 'Importe']) {
+    await expect(table.getByRole('columnheader', { name: column })).toBeVisible();
+  }
+  const amountHeader = table.getByRole('columnheader', { name: 'Importe' });
+  await amountHeader.getByRole('button').click();
+  await expect(amountHeader).toHaveAttribute('aria-sort', 'descending');
+  await expect(table.getByTestId('movement').first()).toContainText('1.000.000,00');
+  await amountHeader.getByRole('button').click();
+  await expect(amountHeader).toHaveAttribute('aria-sort', 'ascending');
+  await expect(table.getByTestId('movement').first()).toContainText('-$');
+});
+
+test('renames an account', async ({ page, isMobile }) => {
+  await ensureSignedIn(page);
+  await openSection(page, isMobile, 'Cuentas');
+  const row = page.getByRole('listitem').filter({ hasText: 'Mercado Pago' });
+  await row.getByRole('button', { name: 'Renombrar' }).click();
+  // In edit mode the name is the input's value, not text, so the row filter no longer matches.
+  const input = page.getByLabel('Nuevo nombre');
+  await input.fill('Billetera Mercado Pago');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Billetera Mercado Pago')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Billetera Mercado Pago')).toBeVisible();
+});
