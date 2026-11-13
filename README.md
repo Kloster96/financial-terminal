@@ -22,13 +22,57 @@ TypeScript (strict) · Node 26 LTS · Hono · `node:sqlite` · React · Vite · 
 
 ## Desarrollo local
 
-Requiere Node 26+.
+Requiere Node 26+. La primera vez:
 
 ```bash
 npm ci
-npm test               # tests unitarios
+```
+
+### Opción A: la app completa, en la PC y en el celular
+
+Un solo proceso sirve la API y el frontend compilado en el puerto 4280, igual que en producción.
+
+```bash
+npm run build:web      # compila el frontend a dist/web (repetir después de cambiar el frontend)
+npm run dev:server     # API + frontend en http://localhost:4280
+```
+
+1. Abrir **http://localhost:4280** en el navegador de la PC y crear el PIN o la contraseña. El primer uso solo se acepta desde la propia PC.
+2. Para usarla desde el celular: **Configuración → Acceso desde el celular → Activar**.
+3. Detener el servidor con `Ctrl+C` y volver a correr `npm run dev:server`. Al arrancar, la consola muestra la dirección para el celular, por ejemplo `Phone access is ON at: http://192.168.1.13:4280`. La misma dirección aparece en Configuración.
+4. En el celular, conectado **a la misma red WiFi**, abrir esa dirección.
+
+Si macOS pregunta si `node` puede aceptar conexiones entrantes, responder **Permitir**. La IP de la Mac también se puede ver con `ipconfig getifaddr en0`. Desactivar el acceso en Configuración lo corta en el momento, sin reiniciar.
+
+### Opción B: desarrollo del frontend con recarga en caliente (solo PC)
+
+En dos terminales:
+
+```bash
+npm run dev:server     # terminal 1: API en http://localhost:4280
+npm run dev:web        # terminal 2: frontend en http://localhost:5173 (proxy de /api al servidor)
+```
+
+Abrir **http://localhost:5173**. Este modo no se expone a la red a propósito: el servidor de desarrollo de Vite no está pensado para eso y, detrás de su proxy, todas las requests parecen venir de la propia PC. Para probar en el celular, usar la opción A.
+
+### Datos
+
+Los datos se guardan en `~/Library/Application Support/FinancialTerminal/` (macOS) o `%APPDATA%\FinancialTerminal\` (Windows). Para probar con una base aparte, sin tocar la real:
+
+```bash
+FT_DATA_DIR=/tmp/ft-prueba npm run dev:server
+```
+
+Si se olvida la clave: `npm run reset-password`. Borra solo la clave; los datos financieros quedan intactos.
+
+### Calidad
+
+```bash
+npm test               # tests unitarios e integración
 npm run test:coverage  # cobertura (umbral 95 %)
 npm run typecheck
+npm run lint           # ESLint con reglas de capas
+npm run test:e2e       # Playwright en desktop, Android e iPhone
 ```
 
 ## Testing

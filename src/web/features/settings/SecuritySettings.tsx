@@ -5,6 +5,7 @@ import { apiFetch } from '../../api/client';
 import { Button, ErrorMessage, Panel, TextField } from '../../ui/primitives';
 import { useChangeCredential, useLogout } from '../auth/api';
 import { credentialProblem, type CredentialKind } from '../auth/credential-rules';
+import { PhoneAccessSettings } from './PhoneAccessSettings';
 
 const settingsKey = ['settings'] as const;
 
@@ -110,6 +111,7 @@ export function SecuritySettings() {
           <ChangeCredentialForm />
         </div>
       </Panel>
+      <PhoneAccessSettings />
       <Panel title="Sesión">
         <Button variant="danger" onClick={() => logout.mutate({})} disabled={logout.isPending}>
           Cerrar sesión

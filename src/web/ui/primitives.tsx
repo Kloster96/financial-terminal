@@ -47,10 +47,16 @@ export function TextField({ label, error, hint, ...props }: InputHTMLAttributes<
   );
 }
 
+/** A titled panel is exposed as a named region, so screen readers can jump between panels. */
 export function Panel({ title, children, className = '' }: { title?: string; children: ReactNode; className?: string }) {
+  const headingId = useId();
   return (
-    <section className={`rounded-lg border border-line bg-panel p-5 ${className}`}>
-      {title && <h2 className="mb-4 text-xs font-semibold tracking-[0.2em] text-muted uppercase">{title}</h2>}
+    <section aria-labelledby={title ? headingId : undefined} className={`rounded-lg border border-line bg-panel p-5 ${className}`}>
+      {title && (
+        <h2 id={headingId} className="mb-4 text-xs font-semibold tracking-[0.2em] text-muted uppercase">
+          {title}
+        </h2>
+      )}
       {children}
     </section>
   );

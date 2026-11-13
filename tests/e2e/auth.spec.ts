@@ -75,6 +75,19 @@ test('idle timeout setting is saved', async ({ page, isMobile }) => {
   await expect(page.getByLabel('Cerrar la sesión tras un período sin uso de')).toHaveValue('120');
 });
 
+test('phone access can be turned on and explains that a restart is needed', async ({ page, isMobile }) => {
+  await signIn(page);
+  await openSettings(page, isMobile);
+  const panel = page.getByRole('region', { name: 'Acceso desde el celular' });
+  await expect(panel.getByText('Desactivado')).toBeVisible();
+
+  await panel.getByRole('button', { name: 'Activar' }).click();
+  await expect(panel.getByText('Para aplicarlo, hay que cerrar y volver a abrir Financial Terminal.')).toBeVisible();
+
+  await panel.getByRole('button', { name: 'Desactivar' }).click();
+  await expect(panel.getByText('Desactivado')).toBeVisible();
+});
+
 test('logout, a wrong PIN shows a Spanish error, the right PIN signs back in', async ({ page, isMobile }) => {
   await signIn(page);
   await openSettings(page, isMobile);
