@@ -8,6 +8,7 @@ import { hostGuard, originGuard, securityHeaders } from './http/security';
 import { requireSession, type AppEnv } from './http/session';
 import { authRoutes } from './routes/auth';
 import { movementRoutes } from './routes/movements';
+import { pendingRoutes } from './routes/pending';
 import { systemRoutes, type NetworkDeps } from './routes/system';
 import { mountWebAssets, type WebAssets } from './web-assets';
 
@@ -59,6 +60,7 @@ export function createApp({ db, now = () => new Date(), network, logError = cons
   api.use('*', requireSession(db, now));
   api.route('/', systemRoutes(db, now, net));
   api.route('/', movementRoutes(db, now));
+  api.route('/', pendingRoutes(db));
 
   app.route('/api', api);
   if (webAssets) mountWebAssets(app as unknown as Hono, webAssets);

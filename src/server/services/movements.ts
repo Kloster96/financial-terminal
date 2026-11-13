@@ -50,7 +50,7 @@ import { runOperation } from './operations';
 const baseCurrency = (db: Database): CurrencyCode => toCurrency(getSettings(db).baseCurrency);
 
 /** A cash account the user can move money with: it must exist and not be archived. */
-function activeCashAccount(db: Database, id: string): Account {
+export function activeCashAccount(db: Database, id: string): Account {
   const record = getAccountRecord(db, id);
   if (!record || record.account.kind !== 'cash') throw new DomainError('UNKNOWN_ACCOUNT', `Unknown account ${id}`);
   if (record.archivedAt) throw new HttpError(422, 'ACCOUNT_ARCHIVED', `Account ${id} is archived`);
