@@ -49,4 +49,13 @@ describe('hashPassword / verifyPassword', () => {
     await expect(verifyPassword('x', '$argon2id$v=19$garbage')).rejects.toThrow(/stored password hash/);
     await expect(verifyPassword('x', '$bcrypt$whatever')).rejects.toThrow(/stored password hash/);
   });
+
+  it.each(['m=99999999,t=2,p=1', 'm=19456,t=500,p=1', 'm=19456,t=2,p=64', 'm=4,t=2,p=1', 'm=19456,t=0,p=1'])(
+    'refuses out-of-range cost parameters (%s) instead of stalling the server',
+    async (params) => {
+      const valid = await hashPassword('x');
+      const tampered = valid.replace('m=19456,t=2,p=1', params);
+      await expect(verifyPassword('x', tampered)).rejects.toThrow(/stored password hash/);
+    },
+  );
 });

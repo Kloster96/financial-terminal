@@ -2,7 +2,14 @@ import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestDb } from '../__fixtures__/db';
 import type { Database } from '../db/connection';
-import { ABSOLUTE_SESSION_DAYS, createSession, deleteAllSessions, deleteSession, validateSession } from './sessions';
+import {
+  ABSOLUTE_SESSION_DAYS,
+  createSession,
+  deleteAllSessions,
+  deleteSession,
+  purgeExpiredSessions,
+  validateSession,
+} from './sessions';
 
 const t0 = new Date('2026-11-12T12:00:00Z');
 const minutes = (n: number) => new Date(t0.getTime() + n * 60_000);
@@ -41,6 +48,19 @@ describe('sessions', () => {
       expect(validateSession(db, token, { now: minutes(m), idleMinutes: IDLE })).toBe(true);
     }
     expect(validateSession(db, token, { now: minutes(lifetime + 1), idleMinutes: IDLE })).toBe(false);
+  });
+
+  it('does not let a clock moved backwards postpone the idle timeout', () => {
+    const token = createSession(db, { now: minutes(120) });
+    expect(validateSession(db, token, { now: t0, idleMinutes: IDLE })).toBe(false);
+  });
+
+  it('purges sessions that are idle or past their lifetime', () => {
+    const stale = createSession(db, { now: t0 });
+    const fresh = createSession(db, { now: minutes(40) });
+    expect(purgeExpiredSessions(db, { now: minutes(45), idleMinutes: IDLE })).toBe(1);
+    expect(validateSession(db, fresh, { now: minutes(45), idleMinutes: IDLE })).toBe(true);
+    expect(validateSession(db, stale, { now: minutes(45), idleMinutes: IDLE })).toBe(false);
   });
 
   it('rejects unknown and empty tokens', () => {

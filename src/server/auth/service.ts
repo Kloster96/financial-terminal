@@ -1,7 +1,8 @@
 import type { Database } from '../db/connection';
-import { getUser, insertUser, setLoginFailures, updateCredential, type StoredUser } from '../db/repositories/user';
+import { getSettings } from '../db/repositories/settings';
+import { getUser, insertUser, setThrottle, updateCredential, type AttemptScope, type StoredUser } from '../db/repositories/user';
 import { hashPassword, needsRehash, validateCredential, verifyPassword, type CredentialKind } from './password';
-import { createSession, deleteAllSessions, deleteSession } from './sessions';
+import { createSession, deleteAllSessions, deleteSession, purgeExpiredSessions } from './sessions';
 
 export type AuthErrorCode = 'SETUP_REQUIRED' | 'ALREADY_SET_UP' | 'INVALID_CREDENTIALS' | 'LOCKED';
 
@@ -32,24 +33,35 @@ interface Clock {
   readonly userAgent?: string;
 }
 
+interface AttemptContext extends Clock {
+  readonly scope: AttemptScope;
+}
+
 /**
- * Checks the secret against the stored hash, applying the lockout. Failures are persisted,
- * so restarting the server does not reset them.
+ * Charges the attempt BEFORE the (async) hash check, in one synchronous step: check the lock,
+ * count the attempt and set the lock it would earn if it fails. Node runs this without
+ * interleaving, so concurrent requests cannot all slip past a stale counter (security review).
  */
-async function authenticate(db: Database, secret: string, now: Date): Promise<StoredUser> {
+function reserveAttempt(db: Database, scope: AttemptScope, now: Date): StoredUser {
   const user = getUser(db);
   if (!user) throw new AuthError('SETUP_REQUIRED', 'No credential has been set up yet');
-  if (user.lockedUntil && now < user.lockedUntil) {
-    const retryAfterSeconds = Math.ceil((user.lockedUntil.getTime() - now.getTime()) / 1000);
+  const { failedAttempts, lockedUntil } = user.throttle[scope];
+  if (lockedUntil && now < lockedUntil) {
+    const retryAfterSeconds = Math.ceil((lockedUntil.getTime() - now.getTime()) / 1000);
     throw new AuthError('LOCKED', 'Too many failed attempts', retryAfterSeconds);
   }
+  const failures = failedAttempts + 1;
+  const lock = lockoutMs(failures);
+  setThrottle(db, scope, { failedAttempts: failures, lockedUntil: lock > 0 ? new Date(now.getTime() + lock) : null });
+  return user;
+}
+
+async function authenticate(db: Database, secret: string, context: AttemptContext): Promise<StoredUser> {
+  const user = reserveAttempt(db, context.scope, context.now);
   if (!(await verifyPassword(secret, user.passwordHash))) {
-    const failures = user.failedAttempts + 1;
-    const lock = lockoutMs(failures);
-    setLoginFailures(db, failures, lock > 0 ? new Date(now.getTime() + lock) : null);
     throw new AuthError('INVALID_CREDENTIALS', 'Wrong password or PIN');
   }
-  setLoginFailures(db, 0, null);
+  setThrottle(db, context.scope, { failedAttempts: 0, lockedUntil: null });
   return user;
 }
 
@@ -57,6 +69,10 @@ const sessionInput = (clock: Clock) => ({
   now: clock.now,
   ...(clock.userAgent !== undefined ? { userAgent: clock.userAgent } : {}),
 });
+
+/** SQLITE_CONSTRAINT is result code 19; extended codes keep it in the low byte. */
+const isConstraintViolation = (error: unknown): boolean =>
+  typeof (error as { errcode?: unknown }).errcode === 'number' && ((error as { errcode: number }).errcode & 0xff) === 19;
 
 export async function setupCredential(
   db: Database,
@@ -68,32 +84,39 @@ export async function setupCredential(
   const passwordHash = await hashPassword(input.secret);
   try {
     insertUser(db, { passwordHash, credentialKind: input.kind, now: clock.now });
-  } catch {
-    // A concurrent setup won the race for the single user row.
-    throw new AuthError('ALREADY_SET_UP', 'A credential already exists');
+  } catch (error) {
+    // A concurrent setup won the race for the single user row; anything else is a real failure.
+    if (isConstraintViolation(error)) throw new AuthError('ALREADY_SET_UP', 'A credential already exists');
+    throw error;
   }
   return createSession(db, sessionInput(clock));
 }
 
-export async function login(db: Database, input: { secret: string }, clock: Clock): Promise<string> {
-  const user = await authenticate(db, input.secret, clock.now);
+export async function login(
+  db: Database,
+  input: { secret: string },
+  context: AttemptContext & { readonly previousToken?: string },
+): Promise<string> {
+  const user = await authenticate(db, input.secret, context);
   if (needsRehash(user.passwordHash)) {
-    updateCredential(db, { passwordHash: await hashPassword(input.secret), credentialKind: user.credentialKind, now: clock.now });
+    updateCredential(db, { passwordHash: await hashPassword(input.secret), credentialKind: user.credentialKind, now: context.now });
   }
-  return createSession(db, sessionInput(clock));
+  if (context.previousToken) deleteSession(db, context.previousToken);
+  purgeExpiredSessions(db, { now: context.now, idleMinutes: getSettings(db).sessionIdleMinutes });
+  return createSession(db, sessionInput(context));
 }
 
 /** Replaces the credential and signs out every session, returning a fresh one for the caller. */
 export async function changeCredential(
   db: Database,
   input: { current: string; kind: CredentialKind; next: string },
-  clock: Clock,
+  context: AttemptContext,
 ): Promise<string> {
-  await authenticate(db, input.current, clock.now);
+  await authenticate(db, input.current, context);
   validateCredential(input.kind, input.next);
-  updateCredential(db, { passwordHash: await hashPassword(input.next), credentialKind: input.kind, now: clock.now });
+  updateCredential(db, { passwordHash: await hashPassword(input.next), credentialKind: input.kind, now: context.now });
   deleteAllSessions(db);
-  return createSession(db, sessionInput(clock));
+  return createSession(db, sessionInput(context));
 }
 
 export function logout(db: Database, token: string): void {

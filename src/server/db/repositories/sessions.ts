@@ -33,6 +33,14 @@ export function deleteSessionByHash(db: Database, tokenHash: string): void {
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
 }
 
+/** Deletes sessions past their absolute lifetime or idle since `idleCutoff`. Returns how many. */
+export function deleteExpiredSessions(db: Database, now: Date, idleCutoff: Date): number {
+  return Number(
+    db.prepare('DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at < ?').run(now.toISOString(), idleCutoff.toISOString())
+      .changes,
+  );
+}
+
 export function deleteAllSessions(db: Database): void {
   db.prepare('DELETE FROM sessions').run();
 }

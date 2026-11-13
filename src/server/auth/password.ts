@@ -48,17 +48,22 @@ export async function hashPassword(secret: string, cost: Partial<Argon2Cost> = {
 
 const PHC = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/;
 
+// Costs are read from the stored hash; bound them so a tampered row cannot exhaust memory or CPU.
+const COST_LIMITS = { memory: [8 * 1024, 256 * 1024], passes: [1, 10], parallelism: [1, 8] } as const;
+
+const withinLimits = (cost: Argon2Cost): boolean =>
+  (Object.keys(COST_LIMITS) as (keyof Argon2Cost)[]).every(
+    (key) => cost[key] >= COST_LIMITS[key][0] && cost[key] <= COST_LIMITS[key][1],
+  );
+
 function parse(hash: string): { cost: Argon2Cost; salt: Buffer; tag: Buffer } {
+  const corrupted = new Error('The stored password hash is corrupted or uses an unsupported format');
   const match = PHC.exec(hash);
-  if (!match) {
-    throw new Error('The stored password hash is corrupted or uses an unsupported format');
-  }
+  if (!match) throw corrupted;
   const [, memory, passes, parallelism, salt, tag] = match as unknown as [string, string, string, string, string, string];
-  return {
-    cost: { memory: Number(memory), passes: Number(passes), parallelism: Number(parallelism) },
-    salt: Buffer.from(salt, 'base64'),
-    tag: Buffer.from(tag, 'base64'),
-  };
+  const cost = { memory: Number(memory), passes: Number(passes), parallelism: Number(parallelism) };
+  if (!withinLimits(cost)) throw corrupted;
+  return { cost, salt: Buffer.from(salt, 'base64'), tag: Buffer.from(tag, 'base64') };
 }
 
 export async function verifyPassword(secret: string, hash: string): Promise<boolean> {

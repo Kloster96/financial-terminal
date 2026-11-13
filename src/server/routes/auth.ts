@@ -15,6 +15,11 @@ export interface AuthRouteDeps {
 export function authRoutes({ db, now, isLoopbackRequest }: AuthRouteDeps): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
   const clock = (userAgent: string | undefined) => ({ now: now(), ...(userAgent ? { userAgent } : {}) });
+  // The lockout counter is split by origin, so the LAN can never lock out the PC (ADR 0013).
+  const attempt = (c: Context) => ({
+    ...clock(c.req.header('User-Agent')),
+    scope: isLoopbackRequest(c) ? ('local' as const) : ('remote' as const),
+  });
 
   routes.get('/status', (c) => {
     const status: AuthStatus = { setupRequired: !getUser(db), authenticated: hasValidSession(c, db, now()) };
@@ -33,7 +38,8 @@ export function authRoutes({ db, now, isLoopbackRequest }: AuthRouteDeps): Hono<
 
   routes.post('/login', async (c) => {
     const body = await parseBody(c, loginSchema);
-    setSessionCookie(c, await login(db, body, clock(c.req.header('User-Agent'))));
+    const previousToken = readSessionToken(c);
+    setSessionCookie(c, await login(db, body, { ...attempt(c), ...(previousToken ? { previousToken } : {}) }));
     return c.json({ authenticated: true });
   });
 
@@ -46,7 +52,7 @@ export function authRoutes({ db, now, isLoopbackRequest }: AuthRouteDeps): Hono<
 
   routes.post('/change-credential', requireSession(db, now), async (c) => {
     const body = await parseBody(c, changeCredentialSchema);
-    setSessionCookie(c, await changeCredential(db, body, clock(c.req.header('User-Agent'))));
+    setSessionCookie(c, await changeCredential(db, body, attempt(c)));
     return c.json({ authenticated: true });
   });
 

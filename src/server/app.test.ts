@@ -4,6 +4,7 @@ import { createTestDb } from './__fixtures__/db';
 import { createApp } from './app';
 import { createSession } from './auth/sessions';
 import type { Database } from './db/connection';
+import { migrations } from './db/migrations';
 import { LedgerIntegrityError } from './db/repositories/ledger';
 import { toErrorResponse } from './errors';
 import { IdempotencyConflictError, InvalidOperationIdError } from './services/operations';
@@ -13,7 +14,7 @@ describe('createApp', () => {
     const app = createApp({ db: createTestDb() });
     const res = await app.request('/api/health');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: 'ok', schemaVersion: 1 });
+    expect(await res.json()).toEqual({ status: 'ok', schemaVersion: migrations.length });
   });
 
   it('hides which API routes exist until signed in, then answers unknown ones with a JSON 404', async () => {

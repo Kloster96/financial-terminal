@@ -1,29 +1,46 @@
 import type { Database } from '../connection';
 
+/** Where a login attempt comes from: the PC itself (loopback) or the local network. */
+export type AttemptScope = 'local' | 'remote';
+
+export interface ThrottleState {
+  readonly failedAttempts: number;
+  readonly lockedUntil: Date | null;
+}
+
 export interface StoredUser {
   readonly passwordHash: string;
   readonly credentialKind: 'password' | 'pin';
-  readonly failedAttempts: number;
-  readonly lockedUntil: Date | null;
+  readonly throttle: Readonly<Record<AttemptScope, ThrottleState>>;
 }
 
 interface UserRow {
   password_hash: string;
   credential_kind: 'password' | 'pin';
-  failed_attempts: bigint;
-  locked_until: string | null;
+  local_failed_attempts: bigint;
+  local_locked_until: string | null;
+  remote_failed_attempts: bigint;
+  remote_locked_until: string | null;
 }
+
+const toDate = (value: string | null): Date | null => (value ? new Date(value) : null);
 
 export function getUser(db: Database): StoredUser | undefined {
   const row = db
-    .prepare('SELECT password_hash, credential_kind, failed_attempts, locked_until FROM app_user WHERE id = 1')
+    .prepare(
+      `SELECT password_hash, credential_kind, local_failed_attempts, local_locked_until,
+              remote_failed_attempts, remote_locked_until
+       FROM app_user WHERE id = 1`,
+    )
     .get() as UserRow | undefined;
   if (!row) return undefined;
   return {
     passwordHash: row.password_hash,
     credentialKind: row.credential_kind,
-    failedAttempts: Number(row.failed_attempts),
-    lockedUntil: row.locked_until ? new Date(row.locked_until) : null,
+    throttle: {
+      local: { failedAttempts: Number(row.local_failed_attempts), lockedUntil: toDate(row.local_locked_until) },
+      remote: { failedAttempts: Number(row.remote_failed_attempts), lockedUntil: toDate(row.remote_locked_until) },
+    },
   };
 }
 
@@ -53,9 +70,14 @@ export function deleteUser(db: Database): boolean {
   return db.prepare('DELETE FROM app_user WHERE id = 1').run().changes > 0;
 }
 
-export function setLoginFailures(db: Database, failedAttempts: number, lockedUntil: Date | null): void {
-  db.prepare('UPDATE app_user SET failed_attempts = ?, locked_until = ? WHERE id = 1').run(
-    failedAttempts,
-    lockedUntil ? lockedUntil.toISOString() : null,
+const THROTTLE_COLUMNS: Record<AttemptScope, string> = {
+  local: 'local_failed_attempts = ?, local_locked_until = ?',
+  remote: 'remote_failed_attempts = ?, remote_locked_until = ?',
+};
+
+export function setThrottle(db: Database, scope: AttemptScope, state: ThrottleState): void {
+  db.prepare(`UPDATE app_user SET ${THROTTLE_COLUMNS[scope]} WHERE id = 1`).run(
+    state.failedAttempts,
+    state.lockedUntil ? state.lockedUntil.toISOString() : null,
   );
 }

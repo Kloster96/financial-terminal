@@ -151,6 +151,25 @@ describe('first run and login', () => {
     expect(sessionCookie(ok)).toMatch(/^ft_session=/);
   });
 
+  it('locks a concurrent burst from the network after 5 attempts', async () => {
+    await setUp();
+    loopback = false;
+    const statuses = await Promise.all(
+      Array.from({ length: 30 }, () => request('/api/auth/login', { method: 'POST', body: { secret: '000000' } }).then((r) => r.status)),
+    );
+    expect(statuses.filter((s) => s === 401)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(25);
+  });
+
+  it('never lets a lockout from the network block the owner at the PC', async () => {
+    await setUp();
+    loopback = false;
+    for (let i = 0; i < 6; i++) await request('/api/auth/login', { method: 'POST', body: { secret: '000000' } });
+    expect((await request('/api/auth/login', { method: 'POST', body: { secret: '482915' } })).status).toBe(429);
+    loopback = true;
+    expect((await request('/api/auth/login', { method: 'POST', body: { secret: '482915' } })).status).toBe(200);
+  });
+
   it('reports login before setup as a conflict', async () => {
     const res = await request('/api/auth/login', { method: 'POST', body: { secret: '482915' } });
     expect(res.status).toBe(409);

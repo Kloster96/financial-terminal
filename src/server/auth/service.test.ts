@@ -62,28 +62,66 @@ describe('login', () => {
 
   it('requires setup first', async () => {
     const fresh = createTestDb();
-    await expectAuthError(login(fresh, { secret: 'x' }, { now: t0 }), 'SETUP_REQUIRED');
+    await expectAuthError(login(fresh, { secret: 'x' }, { now: t0, scope: 'local' }), 'SETUP_REQUIRED');
   });
 
   it('opens a session with the right secret and resets the failure count', async () => {
-    await expectAuthError(login(db, { secret: 'wrong' }, { now: t0 }), 'INVALID_CREDENTIALS');
-    const token = await login(db, { secret: 'correct horse' }, { now: t0 });
+    await expectAuthError(login(db, { secret: 'wrong' }, { now: t0, scope: 'local' }), 'INVALID_CREDENTIALS');
+    const token = await login(db, { secret: 'correct horse' }, { now: t0, scope: 'local' });
     expect(validateSession(db, token, { now: t0, idleMinutes: 30 })).toBe(true);
-    expect(getUser(db)?.failedAttempts).toBe(0);
+    expect(getUser(db)?.throttle.local.failedAttempts).toBe(0);
   });
 
   it('locks after 5 failures, even for the right secret, until the lockout ends', async () => {
     for (let i = 0; i < 5; i++) {
-      await expectAuthError(login(db, { secret: 'wrong' }, { now: t0 }), 'INVALID_CREDENTIALS');
+      await expectAuthError(login(db, { secret: 'wrong' }, { now: t0, scope: 'local' }), 'INVALID_CREDENTIALS');
     }
-    const locked = await expectAuthError(login(db, { secret: 'correct horse' }, { now: seconds(30) }), 'LOCKED');
+    const locked = await expectAuthError(login(db, { secret: 'correct horse' }, { now: seconds(30), scope: 'local' }), 'LOCKED');
     expect(locked.retryAfterSeconds).toBe(30);
-    await expect(login(db, { secret: 'correct horse' }, { now: seconds(61) })).resolves.toMatch(/^[A-Za-z0-9_-]{43}$/);
+    await expect(login(db, { secret: 'correct horse' }, { now: seconds(61), scope: 'local' })).resolves.toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('counts concurrent attempts: at most 5 reach the hash check, the rest are locked out', async () => {
+    const outcomes = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        login(db, { secret: 'wrong' }, { now: t0, scope: 'remote' }).then(
+          () => 'OK',
+          (e: AuthError) => e.code,
+        ),
+      ),
+    );
+    expect(outcomes.filter((o) => o === 'INVALID_CREDENTIALS')).toHaveLength(5);
+    expect(outcomes.filter((o) => o === 'LOCKED')).toHaveLength(15);
+    expect(getUser(db)?.throttle.remote.failedAttempts).toBe(5);
+  });
+
+  it('keeps the PC usable when the network is locked out (owner cannot be locked out from the LAN)', async () => {
+    for (let i = 0; i < 11; i++) {
+      await login(db, { secret: 'wrong' }, { now: t0, scope: 'remote' }).catch(() => undefined);
+    }
+    await expectAuthError(login(db, { secret: 'correct horse' }, { now: t0, scope: 'remote' }), 'LOCKED');
+    await expect(login(db, { secret: 'correct horse' }, { now: t0, scope: 'local' })).resolves.toBeTypeOf('string');
+    expect(getUser(db)?.throttle.remote.lockedUntil).not.toBeNull();
+  });
+
+  it('invalidates the session the browser already had when logging in again', async () => {
+    const previous = await login(db, { secret: 'correct horse' }, { now: t0, scope: 'local' });
+    const next = await login(db, { secret: 'correct horse' }, { now: t0, scope: 'local', previousToken: previous });
+    expect(validateSession(db, previous, { now: t0, idleMinutes: 30 })).toBe(false);
+    expect(validateSession(db, next, { now: t0, idleMinutes: 30 })).toBe(true);
+  });
+
+  it('purges expired sessions on login so the table does not grow forever', async () => {
+    await login(db, { secret: 'correct horse' }, { now: t0, scope: 'local' });
+    await login(db, { secret: 'correct horse' }, { now: t0, scope: 'local' });
+    const later = new Date(t0.getTime() + 31 * 60_000);
+    await login(db, { secret: 'correct horse' }, { now: later, scope: 'local' });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 1n });
   });
 
   it('upgrades an outdated hash after a successful login', async () => {
     db.prepare('UPDATE app_user SET password_hash = ?').run(await hashPassword('correct horse', { memory: 8192, passes: 1 }));
-    await login(db, { secret: 'correct horse' }, { now: t0 });
+    await login(db, { secret: 'correct horse' }, { now: t0, scope: 'local' });
     expect(getUser(db)?.passwordHash).toContain('m=19456,t=2,p=1');
   });
 });
@@ -91,12 +129,12 @@ describe('login', () => {
 describe('changeCredential and logout', () => {
   it('requires the current secret, replaces it and signs out every other session', async () => {
     const first = await setupCredential(db, { kind: 'pin', secret: '482915' }, { now: t0 });
-    await expectAuthError(changeCredential(db, { current: '000000', kind: 'password', next: 'new long password' }, { now: t0 }), 'INVALID_CREDENTIALS');
+    await expectAuthError(changeCredential(db, { current: '000000', kind: 'password', next: 'new long password' }, { now: t0, scope: 'local' }), 'INVALID_CREDENTIALS');
 
-    const second = await changeCredential(db, { current: '482915', kind: 'password', next: 'new long password' }, { now: t0 });
+    const second = await changeCredential(db, { current: '482915', kind: 'password', next: 'new long password' }, { now: t0, scope: 'local' });
     expect(validateSession(db, first, { now: t0, idleMinutes: 30 })).toBe(false);
     expect(validateSession(db, second, { now: t0, idleMinutes: 30 })).toBe(true);
-    await expect(login(db, { secret: 'new long password' }, { now: t0 })).resolves.toBeTypeOf('string');
+    await expect(login(db, { secret: 'new long password' }, { now: t0, scope: 'local' })).resolves.toBeTypeOf('string');
 
     logout(db, second);
     expect(validateSession(db, second, { now: t0, idleMinutes: 30 })).toBe(false);
