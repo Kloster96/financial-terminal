@@ -47,7 +47,7 @@ describe('patrimonyFromLedger', () => {
     expect(patrimonyFromLedger(allAccounts, [], 'ARS').total).toEqual(ars('0'));
   });
 
-  it('refuses to add foreign-currency balances while FX is not supported (v1)', () => {
+  it('never adds foreign-currency balances without a rate (ADR 0017): it reports them instead', () => {
     const openingUsd: Account = { id: 'acc-opening-usd', kind: 'equity', currency: 'USD', systemRole: 'opening_balance' };
     const usdOpening = createTransaction({
       id: 't6',
@@ -58,10 +58,9 @@ describe('patrimonyFromLedger', () => {
         { accountId: openingUsd.id, amount: fromMajor('-100', 'USD') },
       ],
     });
-    expectDomainError(
-      () => patrimonyFromLedger([...allAccounts, openingUsd], [...ledger, usdOpening], 'ARS'),
-      'MULTI_CURRENCY_NOT_SUPPORTED',
-    );
+    const summary = patrimonyFromLedger([...allAccounts, openingUsd], [...ledger, usdOpening], 'ARS');
+    expect(summary.total).toEqual(ars('13400000'));
+    expect(summary.excludedCurrencies).toEqual(['USD']);
   });
 
   it('refuses an account list with repeated ids instead of counting an asset twice', () => {

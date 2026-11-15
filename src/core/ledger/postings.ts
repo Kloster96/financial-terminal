@@ -85,3 +85,43 @@ export function postLoanOut(input: PostingContext & { from: Account; receivable:
   requireKind(input.receivable, 'receivable', 'pending_loan_return');
   return postBetween(input, 'loan_out', { debit: input.receivable, credit: input.from, amount: input.amount });
 }
+
+/**
+ * Buying or selling foreign currency between two own cash accounts. Each currency balances
+ * through its own fx_conversion account, so both real amounts are recorded and the implied rate
+ * is whatever the user actually paid (§1.3).
+ */
+export function postCurrencyExchange(
+  input: PostingContext & {
+    from: Account;
+    to: Account;
+    fromAmount: Money;
+    toAmount: Money;
+    fromConversion: Account;
+    toConversion: Account;
+  },
+): Transaction {
+  requireKind(input.from, 'cash');
+  requireKind(input.to, 'cash');
+  if (input.from.currency === input.to.currency) {
+    throw new DomainError('CURRENCY_MISMATCH', 'A currency exchange needs accounts in different currencies');
+  }
+  requireKind(input.fromConversion, 'equity', 'fx_conversion');
+  requireKind(input.toConversion, 'equity', 'fx_conversion');
+  assertPositive(input.fromAmount);
+  assertPositive(input.toAmount);
+  requireCurrency(input.from, input.fromAmount);
+  requireCurrency(input.fromConversion, input.fromAmount);
+  requireCurrency(input.to, input.toAmount);
+  requireCurrency(input.toConversion, input.toAmount);
+  return createTransaction({
+    ...contextOf(input),
+    type: 'fx_exchange',
+    lines: [
+      { accountId: input.from.id, amount: negate(input.fromAmount) },
+      { accountId: input.fromConversion.id, amount: input.fromAmount },
+      { accountId: input.toConversion.id, amount: negate(input.toAmount) },
+      { accountId: input.to.id, amount: input.toAmount },
+    ],
+  });
+}

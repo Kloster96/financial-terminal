@@ -6,6 +6,8 @@ export type CurrencyCode = (typeof CURRENCY_CODES)[number];
 
 const MINOR_UNITS: Record<CurrencyCode, number> = { ARS: 2, USD: 2, EUR: 2 };
 
+export const minorUnitsOf = (currency: CurrencyCode): number => MINOR_UNITS[currency];
+
 export const isCurrencyCode = (value: string): value is CurrencyCode =>
   (CURRENCY_CODES as readonly string[]).includes(value);
 

@@ -16,6 +16,7 @@ const summary = (
   pendingInterest: ars(pendingInterest),
   pendingLoans: ars(pendingLoans),
   total: ars(total),
+  excludedCurrencies: [],
 });
 
 const widths = (bar: SegmentedBar) => bar.segments.map((s) => [s.kind, s.widthPercent.toFixed(2)]);
