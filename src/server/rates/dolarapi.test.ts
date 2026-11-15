@@ -25,3 +25,10 @@ describe('fetchDollarRates', () => {
     await expect(fetchDollarRates(async () => json({ compra: -1, venta: 1, fechaActualizacion: '2026-11-13T18:55:00.000Z' }))).rejects.toThrow(/Unexpected/);
   });
 });
+
+describe('fetchDollarRates dates', () => {
+  it('rejects a missing or invalid update date', async () => {
+    const res = () => new Response(JSON.stringify({ compra: 1, venta: 1, fechaActualizacion: 'ayer' }), { status: 200 });
+    await expect(fetchDollarRates(async () => res())).rejects.toThrow(/update date/);
+  });
+});

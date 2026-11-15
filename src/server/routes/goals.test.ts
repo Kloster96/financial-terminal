@@ -176,3 +176,56 @@ describe('goal bar color setting', () => {
     expect(((await client.request('/api/settings')).body as { goalBarColorMode: string }).goalBarColorMode).toBe('goal');
   });
 });
+
+describe('goal edge cases', () => {
+  const contributeTo = async (name: string, amount: string, on: string) => contribute((await byName(name)).period!.id, amount, on);
+
+  it('a purchase whose deadline already passed starts closed and refuses contributions', async () => {
+    await createGoal({ kind: 'purchase', name: 'Vencida', target: '1000', startsOn: '2026-10-01', endsOn: '2026-10-31' });
+    expect((await byName('Vencida')).period).toMatchObject({ status: 'closed' });
+    expect(errorCode((await contributeTo('Vencida', '10', '2026-10-15')).body)).toBe('PERIOD_CLOSED');
+  });
+
+  it('extending a passed deadline reopens the period; clearing it makes it open-ended', async () => {
+    await createGoal({ kind: 'purchase', name: 'Moto', target: '1000', startsOn: '2026-10-01', endsOn: '2026-10-31' });
+    const id = (await byName('Moto')).id;
+    await client.request(`/api/goals/${id}`, { method: 'PATCH', body: { endsOn: '2026-12-31' } });
+    expect((await byName('Moto')).period).toMatchObject({ end: '2026-12-31', status: 'open' });
+    await client.request(`/api/goals/${id}`, { method: 'PATCH', body: { endsOn: null } });
+    expect((await byName('Moto')).period).toMatchObject({ end: null, status: 'open' });
+  });
+
+  it('refuses a new start after the current end', async () => {
+    await createGoal({ kind: 'purchase', name: 'Moto', target: '1000', endsOn: '2026-12-31' });
+    const id = (await byName('Moto')).id;
+    expect((await client.request(`/api/goals/${id}`, { method: 'PATCH', body: { startsOn: '2027-01-15' } })).status).toBe(400);
+  });
+
+  it('edits the target of a total-amount goal and rejects a zero target', async () => {
+    await createGoal({ kind: 'total', name: 'Meta', target: '1000' });
+    const id = (await byName('Meta')).id;
+    await client.request(`/api/goals/${id}`, { method: 'PATCH', body: { target: '2000' } });
+    expect((await byName('Meta')).target).toBe('2000.00');
+    expect((await client.request(`/api/goals/${id}`, { method: 'PATCH', body: { target: '0' } })).status).toBe(422);
+  });
+
+  it('rejects zero contributions and reversing a reversal', async () => {
+    await createGoal({ kind: 'purchase', name: 'Moto', target: '1000' });
+    expect(errorCode((await contributeTo('Moto', '0', '2026-11-15')).body)).toBe('INVALID_AMOUNT');
+    const id = ((await contributeTo('Moto', '10', '2026-11-15')).body as { id: string }).id;
+    const reversal = await client.request(`/api/goals/contributions/${id}/reverse`, { method: 'POST', idempotencyKey: client.nextKey(), body: {} });
+    const reversalId = (reversal.body as { id: string }).id;
+    const again = await client.request(`/api/goals/contributions/${reversalId}/reverse`, { method: 'POST', idempotencyKey: client.nextKey(), body: {} });
+    expect(errorCode(again.body)).toBe('CANNOT_REVERSE_REVERSAL');
+  });
+
+  it('answers 404 for unknown periods, contributions and goal history', async () => {
+    const ghost = '00000000-0000-4000-8000-999999999999';
+    expect((await contribute(ghost, '1', '2026-11-15')).status).toBe(404);
+    expect((await client.request(`/api/goals/periods/${ghost}/contributions`)).status).toBe(404);
+    expect((await client.request(`/api/goals/contributions/${ghost}/reverse`, { method: 'POST', idempotencyKey: client.nextKey(), body: {} })).status).toBe(404);
+    expect((await client.request(`/api/goals/${ghost}/history`)).status).toBe(404);
+    expect((await client.request(`/api/goals/${ghost}/archive`, { method: 'POST', body: {} })).status).toBe(404);
+    expect((await client.request('/api/goals/reorder', { method: 'POST', body: { ids: [ghost] } })).status).toBe(404);
+  });
+});
