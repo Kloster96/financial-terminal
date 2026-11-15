@@ -1,6 +1,6 @@
 # 0007. v1 monomoneda (ARS)
 
-- Estado: Aceptado
+- Estado: Reemplazado por [0017](0017-ars-usd-with-daily-rates.md)
 - Fecha: 2026-11-11
 
 ## Contexto

@@ -8,7 +8,6 @@ Formato Nygard: Contexto, Decisión, Consecuencias. Los ADR aceptados no se edit
 |---|----------|
 | [0001](0001-double-entry-ledger.md) | Libro mayor de doble entrada |
 | [0005](0005-fixed-deposit-interest-at-maturity.md) | Interés de plazo fijo reconocido al vencimiento |
-| [0007](0007-ars-only-v1.md) | v1 monomoneda (ARS) |
 | [0010](0010-local-single-user-architecture.md) | Arquitectura local monousuario: Node + SQLite |
 | [0011](0011-sqlite-transactions-with-idempotency-keys.md) | Operaciones compuestas como transacciones SQLite idempotentes |
 | [0012](0012-online-client-against-local-server.md) | Cliente conectado al servidor local, sin réplica offline |
@@ -16,6 +15,7 @@ Formato Nygard: Contexto, Decisión, Consecuencias. Los ADR aceptados no se edit
 | [0014](0014-money-storage-in-sqlite.md) | Almacenamiento de dinero y decimales en SQLite |
 | [0015](0015-daily-database-backup-to-folder.md) | Backup diario del archivo .db a una carpeta configurable |
 | [0016](0016-goal-identity-colors-vs-status-colors.md) | Colores de identidad de meta vs colores de estado |
+| [0017](0017-ars-usd-with-daily-rates.md) | Pesos y dólares con cotización oficial y MEP diaria |
 
 ## Reemplazados
 
@@ -27,3 +27,4 @@ Formato Nygard: Contexto, Decisión, Consecuencias. Los ADR aceptados no se edit
 | [0006](0006-csp-over-token-relocation.md) | CSP en lugar de mover tokens fuera de localStorage | 0013 |
 | [0008](0008-isolated-demo-environment.md) | Demo aislada con usuarios anónimos | 0010 |
 | [0009](0009-free-tier-infrastructure.md) | Planes gratuitos: anti-pausa y backups propios | 0010, 0015 |
+| [0007](0007-ars-only-v1.md) | v1 monomoneda (ARS) | 0017 |
