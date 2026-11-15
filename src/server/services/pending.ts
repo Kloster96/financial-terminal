@@ -124,9 +124,15 @@ export function voidPending(db: Database, opId: string, id: string, input: VoidP
 
 export const listPending = (db: Database, status: PendingStatusFilter): PendingDto[] => listRows(db, status).map(toDto);
 
-export function patrimony(db: Database, now: Date): PatrimonyDto {
+/** The patrimony converted with the display rate (ADR 0017), plus that rate. */
+export function patrimonySummary(db: Database, now: Date) {
   const display = displayConversion(db, now);
   const summary = computePatrimony(listAccounts(db), accountBalances(db), toCurrency(getSettings(db).baseCurrency), display ? [display.conversion] : []);
+  return { summary, display };
+}
+
+export function patrimony(db: Database, now: Date): PatrimonyDto {
+  const { summary, display } = patrimonySummary(db, now);
   return {
     excludedCurrencies: [...summary.excludedCurrencies],
     rate: display ? { type: display.type, ...display.rate } : null,

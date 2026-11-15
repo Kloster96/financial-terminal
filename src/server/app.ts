@@ -7,6 +7,7 @@ import { HttpError } from './http/errors';
 import { hostGuard, originGuard, securityHeaders } from './http/security';
 import { requireSession, type AppEnv } from './http/session';
 import { authRoutes } from './routes/auth';
+import { goalRoutes } from './routes/goals';
 import { movementRoutes } from './routes/movements';
 import { pendingRoutes } from './routes/pending';
 import { rateRoutes } from './routes/rates';
@@ -74,6 +75,7 @@ export function createApp({
   api.route('/', movementRoutes(db, now));
   api.route('/', pendingRoutes(db, now));
   api.route('/', rateRoutes(db, now, fetchRates));
+  api.route('/', goalRoutes(db, now));
 
   app.route('/api', api);
   if (webAssets) mountWebAssets(app as unknown as Hono, webAssets);

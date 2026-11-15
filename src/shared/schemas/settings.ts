@@ -14,6 +14,7 @@ export const sessionIdleSchema = z.object({
 export interface AppSettings {
   sessionIdleMinutes: number;
   lanEnabled: boolean;
+  goalBarColorMode: 'status' | 'goal';
 }
 
 export interface NetworkStatus {

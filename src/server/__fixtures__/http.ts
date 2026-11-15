@@ -14,18 +14,23 @@ export interface TestClient {
   ): Promise<{ status: number; body: unknown }>;
   /** A fresh, deterministic idempotency key per call. */
   nextKey(): string;
+  /** Signs in again at the current clock (after moving time past the idle timeout). */
+  renewSession(): void;
 }
 
 /** An app with a signed-in session, driven through real HTTP semantics (app.request). */
 export function signedInClient(now: () => Date = () => new Date('2026-11-12T12:00:00Z'), deps: Partial<AppDeps> = {}): TestClient {
   const db = createTestDb();
   insertUser(db, { passwordHash: 'unused-in-these-tests', credentialKind: 'pin', now: now() });
-  const cookie = `ft_session=${createSession(db, { now: now() })}`;
+  let cookie = `ft_session=${createSession(db, { now: now() })}`;
   const app = createApp({ fetchRates: async () => [], ...deps, db, now });
   let counter = 1000;
   return {
     db,
     nextKey: () => uuid(++counter),
+    renewSession: () => {
+      cookie = `ft_session=${createSession(db, { now: now() })}`;
+    },
     async request(path, init = {}) {
       const method = init.method ?? 'GET';
       const headers: Record<string, string> = { Host: 'localhost:4280', Cookie: cookie };

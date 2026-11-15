@@ -33,8 +33,8 @@ export function systemRoutes(db: Database, now: () => Date, network: NetworkDeps
   });
 
   routes.get('/settings', (c) => {
-    const { sessionIdleMinutes, lanEnabled } = getSettings(db);
-    const settings: AppSettings = { sessionIdleMinutes, lanEnabled };
+    const { sessionIdleMinutes, lanEnabled, goalBarColorMode } = getSettings(db);
+    const settings: AppSettings = { sessionIdleMinutes, lanEnabled, goalBarColorMode };
     return c.json(settings);
   });
 
