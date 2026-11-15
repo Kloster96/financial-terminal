@@ -36,7 +36,8 @@ describe('accounts repository', () => {
   it('maps rows to core accounts, including system roles', () => {
     expect(opening).toEqual({ id: 'sys-ARS-opening_balance', kind: 'equity', currency: 'ARS', systemRole: 'opening_balance' });
     expect(galicia).toEqual({ id: 'galicia', kind: 'cash', currency: 'ARS' });
-    expect(listAccounts(db)).toHaveLength(8);
+    // 2 cash accounts + 7 ARS and 7 USD system accounts (migration 003).
+    expect(listAccounts(db)).toHaveLength(16);
   });
 
   it('refuses currencies the core does not support instead of casting them', () => {
@@ -44,7 +45,7 @@ describe('accounts repository', () => {
   });
 
   it('fails loudly when a system account is missing', () => {
-    expect(() => getSystemAccount(db, 'opening_balance', 'USD')).toThrow(/opening_balance/);
+    expect(() => getSystemAccount(db, 'opening_balance', 'EUR')).toThrow(/opening_balance/);
   });
 });
 

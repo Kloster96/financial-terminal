@@ -9,6 +9,9 @@ import { requireSession, type AppEnv } from './http/session';
 import { authRoutes } from './routes/auth';
 import { movementRoutes } from './routes/movements';
 import { pendingRoutes } from './routes/pending';
+import { rateRoutes } from './routes/rates';
+import { fetchDollarRates } from './rates/dolarapi';
+import type { RatesFetcher } from './services/rates';
 import { systemRoutes, type NetworkDeps } from './routes/system';
 import { mountWebAssets, type WebAssets } from './web-assets';
 
@@ -23,6 +26,8 @@ export interface AppDeps {
   readonly logError?: (error: unknown) => void;
   /** The compiled frontend; omitted in API-only tests. */
   readonly webAssets?: WebAssets;
+  /** Source of the daily dollar rates; injected in tests so they never touch the internet. */
+  readonly fetchRates?: RatesFetcher;
 }
 
 // No legitimate request body comes close; reject before buffering to avoid memory exhaustion.
@@ -31,7 +36,14 @@ const MAX_BODY_BYTES = 64 * 1024;
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 /** Composes the HTTP app. Kept free of I/O setup so tests can drive it with `app.request()`. */
-export function createApp({ db, now = () => new Date(), network, logError = console.error, webAssets }: AppDeps): Hono<AppEnv> {
+export function createApp({
+  db,
+  now = () => new Date(),
+  network,
+  logError = console.error,
+  webAssets,
+  fetchRates = () => fetchDollarRates(),
+}: AppDeps): Hono<AppEnv> {
   const net = { port: 4280, lanAddresses: () => [], isLoopbackRequest: () => false, ...network };
   const allowedHosts = () => new Set([...LOCAL_HOSTS, ...(getSettings(db).lanEnabled ? net.lanAddresses() : [])]);
 
@@ -60,7 +72,8 @@ export function createApp({ db, now = () => new Date(), network, logError = cons
   api.use('*', requireSession(db, now));
   api.route('/', systemRoutes(db, now, net));
   api.route('/', movementRoutes(db, now));
-  api.route('/', pendingRoutes(db));
+  api.route('/', pendingRoutes(db, now));
+  api.route('/', rateRoutes(db, now, fetchRates));
 
   app.route('/api', api);
   if (webAssets) mountWebAssets(app as unknown as Hono, webAssets);

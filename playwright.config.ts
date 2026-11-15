@@ -26,6 +26,7 @@ export default defineConfig({
     url: `http://localhost:${t.port}/api/health`,
     reuseExistingServer: false,
     timeout: 30_000,
-    env: { FT_PORT: String(t.port), FT_DATA_DIR: join(tmpdir(), `ft-e2e-${runId}-${t.name}`) },
+    // FT_RATES=off: E2E never depends on the internet; rates are entered manually in tests.
+    env: { FT_PORT: String(t.port), FT_DATA_DIR: join(tmpdir(), `ft-e2e-${runId}-${t.name}`), FT_RATES: 'off' },
   })),
 });

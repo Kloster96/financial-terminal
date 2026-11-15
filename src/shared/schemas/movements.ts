@@ -12,6 +12,8 @@ export const createAccountSchema = z
   .object({
     name: nameSchema,
     institution: z.string().trim().max(80).optional(),
+    /** Pesos or dollars (ADR 0017); defaults to the base currency. */
+    currency: z.enum(['ARS', 'USD']).optional(),
     openingBalance: amountSchema.optional(),
     openingDate: dateSchema.optional(),
   })
@@ -54,7 +56,7 @@ export type TransferRequest = z.infer<typeof transferSchema>;
 export type ReverseRequest = z.infer<typeof reverseSchema>;
 
 /** Movement types the user can register directly in v1. */
-export const MOVEMENT_TYPES = ['opening_balance', 'income', 'expense', 'transfer', 'loan_out', 'pending_recognition', 'pending_credit', 'reversal'] as const;
+export const MOVEMENT_TYPES = ['opening_balance', 'income', 'expense', 'transfer', 'fx_exchange', 'loan_out', 'pending_recognition', 'pending_credit', 'reversal'] as const;
 
 export interface AccountDto {
   id: string;
@@ -81,8 +83,11 @@ export interface MovementDto {
   currency: string;
   /** Absolute size of the movement. */
   amount: string;
-  /** Change in patrimony: + income, − expense, 0 transfer. */
+  /** Change in patrimony: + income, − expense, 0 transfer or currency exchange. */
   patrimonyEffect: string;
+  /** For a currency exchange: what was received, in its own currency. */
+  counterAmount: string | null;
+  counterCurrency: string | null;
   from: string | null;
   to: string | null;
   reversesId: string | null;

@@ -127,7 +127,9 @@ export function listMovementRows(db: Database, filters: MovementFilters): { rows
                 -- The account shown in the table: the source of the money, else its destination.
                 (SELECT a.name ${ASSET_LINES} ORDER BY l.amount_minor ASC LIMIT 1) AS account_label,
                 -- The signed amount shown: negative when the patrimony shrinks.
-                CASE WHEN (SELECT COALESCE(SUM(l.amount_minor), 0) ${ASSET_LINES}) < 0
+                -- A currency exchange mixes currencies, so its lines are never summed: shown positive.
+                CASE WHEN (SELECT COUNT(DISTINCT l.currency) ${ASSET_LINES}) = 1
+                      AND (SELECT COALESCE(SUM(l.amount_minor), 0) ${ASSET_LINES}) < 0
                      THEN -(SELECT MAX(ABS(amount_minor)) FROM transaction_lines WHERE transaction_id = t.id)
                      ELSE (SELECT MAX(ABS(amount_minor)) FROM transaction_lines WHERE transaction_id = t.id) END AS shown_amount
          FROM transactions t LEFT JOIN categories c ON c.id = t.category_id

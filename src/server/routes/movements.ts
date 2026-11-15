@@ -9,6 +9,7 @@ import {
   transferSchema,
   updateAccountSchema,
 } from '../../shared/schemas/movements';
+import { exchangeSchema } from '../../shared/schemas/rates';
 import type { Database } from '../db/connection';
 import { listCategories } from '../db/repositories/categories';
 import { MOVEMENT_SORTS, type MovementFilters, type MovementSort } from '../db/repositories/ledger';
@@ -19,6 +20,7 @@ import {
   createCategory,
   listAccounts,
   listMovements,
+  recordExchange,
   recordIncomeOrExpense,
   recordTransfer,
   reverseMovement,
@@ -91,6 +93,11 @@ export function movementRoutes(db: Database, now: () => Date): Hono<AppEnv> {
   routes.post('/transactions/transfer', async (c) => {
     const body = await parseBody(c, transferSchema);
     return c.json(recordTransfer(db, idempotencyKey(c), body).result, 201);
+  });
+
+  routes.post('/transactions/exchange', async (c) => {
+    const body = await parseBody(c, exchangeSchema);
+    return c.json(recordExchange(db, idempotencyKey(c), body).result, 201);
   });
 
   routes.post('/transactions/:id/reverse', async (c) => {

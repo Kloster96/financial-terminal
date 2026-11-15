@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { amountSchema, dateSchema } from './movements';
+import type { RateDto, RateTypeName } from './rates';
 
 const conceptSchema = z.string().trim().min(1).max(120);
 const originSchema = z.string().trim().max(120).optional();
@@ -53,4 +54,8 @@ export interface PatrimonyDto {
   pendingInterest: string;
   pendingLoans: string;
   total: string;
+  /** Held but not in the totals because no rate exists (ADR 0017). */
+  excludedCurrencies: string[];
+  /** The dollar rate used for the totals, always shown with its date. */
+  rate: (RateDto & { type: RateTypeName }) | null;
 }

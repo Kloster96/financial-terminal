@@ -12,11 +12,11 @@ import { HttpError, parseBody } from '../http/errors';
 import type { AppEnv } from '../http/session';
 import { creditPending, lendMoney, listPending, patrimony, recognizeInterest, voidPending } from '../services/pending';
 
-export function pendingRoutes(db: Database): Hono<AppEnv> {
+export function pendingRoutes(db: Database, now: () => Date): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
   const key = (header: string | undefined) => header ?? '';
 
-  routes.get('/patrimony', (c) => c.json(patrimony(db)));
+  routes.get('/patrimony', (c) => c.json(patrimony(db, now())));
 
   routes.get('/pending', (c) => {
     const status = c.req.query('status') ?? 'pending';

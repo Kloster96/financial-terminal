@@ -30,7 +30,7 @@ function insertLine(transactionId: string, accountId: string, amount: bigint, cu
 }
 
 describe('initial schema', () => {
-  it('creates the 20 tables of the v1 model, all STRICT', () => {
+  it('creates the 21 tables of the model, all STRICT', () => {
     const rows = db.prepare("SELECT name, strict FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as {
       name: string;
       strict: bigint;
@@ -45,6 +45,7 @@ describe('initial schema', () => {
       'backup_runs',
       'categories',
       'currencies',
+      'exchange_rates',
       'financial_goals',
       'fixed_deposits',
       'goal_contributions',
@@ -72,7 +73,8 @@ describe('initial schema', () => {
     const roles = (db.prepare("SELECT system_role FROM accounts WHERE currency = 'ARS' ORDER BY system_role").all() as { system_role: string }[]).map(
       (r) => r.system_role,
     );
-    expect(roles).toEqual(['general_expense', 'general_income', 'interest_income', 'opening_balance', 'pending_interest', 'pending_loan_return']);
+    expect(roles).toEqual(['fx_conversion', 'general_expense', 'general_income', 'interest_income', 'opening_balance', 'pending_interest', 'pending_loan_return']);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE currency = 'USD'").get()).toEqual({ n: 7n });
   });
 
   it('keeps settings and user as single-row tables', () => {

@@ -20,6 +20,7 @@ export const SERVER_ERROR_CODES = [
   'ACCOUNT_NOT_EMPTY',
   'ACCOUNT_ARCHIVED',
   'UNKNOWN_CATEGORY',
+  'RATES_UNAVAILABLE',
 ] as const;
 export type ServerErrorCode = (typeof SERVER_ERROR_CODES)[number];
 

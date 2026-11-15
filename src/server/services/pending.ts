@@ -26,6 +26,7 @@ import { getSettings } from '../db/repositories/settings';
 import { HttpError } from '../http/errors';
 import { activeCashAccount } from './movements';
 import { runOperation } from './operations';
+import { displayConversion } from './rates';
 
 const optional = <K extends string, V>(key: K, value: V | undefined) => (value !== undefined ? ({ [key]: value } as Record<K, V>) : {});
 
@@ -123,9 +124,12 @@ export function voidPending(db: Database, opId: string, id: string, input: VoidP
 
 export const listPending = (db: Database, status: PendingStatusFilter): PendingDto[] => listRows(db, status).map(toDto);
 
-export function patrimony(db: Database): PatrimonyDto {
-  const summary = computePatrimony(listAccounts(db), accountBalances(db), toCurrency(getSettings(db).baseCurrency));
+export function patrimony(db: Database, now: Date): PatrimonyDto {
+  const display = displayConversion(db, now);
+  const summary = computePatrimony(listAccounts(db), accountBalances(db), toCurrency(getSettings(db).baseCurrency), display ? [display.conversion] : []);
   return {
+    excludedCurrencies: [...summary.excludedCurrencies],
+    rate: display ? { type: display.type, ...display.rate } : null,
     currency: summary.currency,
     available: toMajorString(summary.available),
     investments: toMajorString(summary.investments),

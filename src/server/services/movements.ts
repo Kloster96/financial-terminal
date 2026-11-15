@@ -7,6 +7,7 @@ import {
   money,
   postExpense,
   postIncome,
+  postCurrencyExchange,
   postOpeningBalance,
   postTransfer,
   reverseTransaction,
@@ -25,6 +26,7 @@ import type {
   TransferRequest,
   UpdateAccountRequest,
 } from '../../shared/schemas/movements';
+import type { ExchangeRequest } from '../../shared/schemas/rates';
 import type { Database } from '../db/connection';
 import {
   getAccountRecord,
@@ -78,7 +80,7 @@ export function listAccounts(db: Database): AccountDto[] {
 /** The account and its opening balance are created atomically; the account id is the operation id. */
 export function createAccount(db: Database, opId: string, input: CreateAccountRequest) {
   return runOperation(db, { opId, kind: 'create_account', payload: input }, () => {
-    const currency = baseCurrency(db); // v1 is ARS-only (ADR 0007)
+    const currency = input.currency ?? baseCurrency(db);
     const account = insertAccount(db, {
       id: opId,
       kind: 'cash',
@@ -156,6 +158,29 @@ export function recordTransfer(db: Database, opId: string, input: TransferReques
   });
 }
 
+/** Buying or selling dollars between own accounts: both real amounts are recorded (ADR 0017). */
+export function recordExchange(db: Database, opId: string, input: ExchangeRequest) {
+  return runOperation(db, { opId, kind: 'fx_exchange', payload: input }, () => {
+    const from = activeCashAccount(db, input.fromAccountId);
+    const to = activeCashAccount(db, input.toAccountId);
+    insertTransaction(
+      db,
+      postCurrencyExchange({
+        id: opId,
+        bookedOn: localDate(input.bookedOn),
+        ...described(input.description),
+        from,
+        to,
+        fromAmount: fromMajor(input.fromAmount, from.currency),
+        toAmount: fromMajor(input.toAmount, to.currency),
+        fromConversion: getSystemAccount(db, 'fx_conversion', from.currency),
+        toConversion: getSystemAccount(db, 'fx_conversion', to.currency),
+      }),
+    );
+    return { transactionId: opId };
+  });
+}
+
 /** Corrections never edit history (spec §9): they add the exact opposite movement. */
 export function reverseMovement(db: Database, opId: string, transactionId: string, input: ReverseRequest) {
   return runOperation(db, { opId, kind: 'reverse', payload: { transactionId, ...input } }, () => {
@@ -173,18 +198,22 @@ export function reverseMovement(db: Database, opId: string, transactionId: strin
 }
 
 const ASSET_KINDS = new Set(['cash', 'investment', 'receivable']);
+const abs = (value: bigint): bigint => (value < 0n ? -value : value);
 
 export function listMovements(db: Database, filters: MovementFilters): MovementPage {
   const { rows, lines } = listMovementRows(db, filters);
   const movements = rows.slice(0, filters.limit).map((row): MovementDto => {
     const own = lines.filter((line) => line.transaction_id === row.id);
-    const currency = toCurrency(own[0]?.currency ?? 'ARS');
     const assets = own.filter((line) => ASSET_KINDS.has(line.account_kind));
-    const largest = own.reduce((max, line) => {
-      const abs = line.amount_minor < 0n ? -line.amount_minor : line.amount_minor;
-      return abs > max ? abs : max;
-    }, 0n);
-    const effect = assets.reduce((sum, line) => sum + line.amount_minor, 0n);
+    const outgoing = assets.find((line) => line.amount_minor < 0n);
+    const incoming = assets.find((line) => line.amount_minor > 0n);
+    // A currency exchange touches two currencies: its lines must never be added together.
+    const exchange = new Set(assets.map((line) => line.currency)).size > 1 && outgoing && incoming;
+    const currency = toCurrency((exchange ? outgoing.currency : own[0]?.currency) ?? 'ARS');
+    const largest = exchange
+      ? abs(outgoing.amount_minor)
+      : own.reduce((max, line) => (abs(line.amount_minor) > max ? abs(line.amount_minor) : max), 0n);
+    const effect = exchange ? 0n : assets.reduce((sum, line) => sum + line.amount_minor, 0n);
     return {
       id: row.id,
       type: row.type,
@@ -194,6 +223,8 @@ export function listMovements(db: Database, filters: MovementFilters): MovementP
       currency,
       amount: toMajorString(money(largest, currency)),
       patrimonyEffect: toMajorString(money(effect, currency)),
+      counterAmount: exchange ? toMajorString(money(incoming.amount_minor, toCurrency(incoming.currency))) : null,
+      counterCurrency: exchange ? incoming.currency : null,
       from: assets.find((line) => line.amount_minor < 0n)?.account_name ?? null,
       to: assets.find((line) => line.amount_minor > 0n)?.account_name ?? null,
       reversesId: row.reverses_id,

@@ -1,4 +1,4 @@
-import { createApp } from '../app';
+import { createApp, type AppDeps } from '../app';
 import { createSession } from '../auth/sessions';
 import { insertUser } from '../db/repositories/user';
 import type { Database } from '../db/connection';
@@ -17,11 +17,11 @@ export interface TestClient {
 }
 
 /** An app with a signed-in session, driven through real HTTP semantics (app.request). */
-export function signedInClient(now: () => Date = () => new Date('2026-11-12T12:00:00Z')): TestClient {
+export function signedInClient(now: () => Date = () => new Date('2026-11-12T12:00:00Z'), deps: Partial<AppDeps> = {}): TestClient {
   const db = createTestDb();
   insertUser(db, { passwordHash: 'unused-in-these-tests', credentialKind: 'pin', now: now() });
   const cookie = `ft_session=${createSession(db, { now: now() })}`;
-  const app = createApp({ db, now });
+  const app = createApp({ fetchRates: async () => [], ...deps, db, now });
   let counter = 1000;
   return {
     db,

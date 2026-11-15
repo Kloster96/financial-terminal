@@ -9,6 +9,8 @@ import { migrate } from './db/migrate';
 import { migrations } from './db/migrations';
 import { getSettings } from './db/repositories/settings';
 import { isLoopbackConnection, startListeners, type Listeners } from './net/listeners';
+import { fetchDollarRates } from './rates/dolarapi';
+import { refreshRates } from './services/rates';
 import { fsWebAssets } from './web-assets';
 
 const dataDir = resolveDataDir(process.platform, process.env, homedir());
@@ -65,6 +67,19 @@ if (lanEnabled) {
       ? `Phone access is ON at: ${lan.map((ip) => `http://${ip}:${port}`).join(', ')}`
       : 'Phone access is ON, but no private network address was found.',
   );
+}
+
+// Dollar rates: at startup and every 24 h. Without internet the last saved rates stay (ADR 0017).
+const refreshDaily = async () => {
+  try {
+    await refreshRates(db, () => fetchDollarRates(), new Date());
+  } catch (error) {
+    console.warn(`Exchange rates not updated: ${(error as Error).message}`);
+  }
+};
+if (process.env.FT_RATES !== 'off') {
+  void refreshDaily();
+  setInterval(() => void refreshDaily(), 24 * 60 * 60 * 1000).unref();
 }
 
 const shutdown = async () => {
