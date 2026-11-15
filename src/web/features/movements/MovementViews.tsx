@@ -9,6 +9,7 @@ export const TYPE_LABELS: Record<string, string> = {
   income: 'Ingreso',
   expense: 'Egreso',
   transfer: 'Transferencia',
+  fx_exchange: 'Cambio de moneda',
   loan_out: 'Préstamo otorgado',
   pending_recognition: 'Interés pendiente',
   pending_credit: 'Acreditación',
@@ -30,7 +31,11 @@ const shownAmount = (m: MovementDto) => (m.patrimonyEffect.startsWith('-') ? `-$
 const amountClass = (m: MovementDto) =>
   m.patrimonyEffect.startsWith('-') ? 'text-red' : /[1-9]/.test(m.patrimonyEffect) ? 'text-green' : 'text-fg';
 const title = (m: MovementDto) => m.description || TYPE_LABELS[m.type] || m.type;
-const route = (m: MovementDto) => [m.from, m.to].filter(Boolean).join(' → ');
+const route = (m: MovementDto) => {
+  const accounts = [m.from, m.to].filter(Boolean).join(' → ');
+  // A currency exchange also shows what came in, in its own currency.
+  return m.counterAmount && m.counterCurrency ? `${accounts} (${formatMoney(m.counterAmount, m.counterCurrency as CurrencyCode)})` : accounts;
+};
 const meta = (m: MovementDto) =>
   [TYPE_LABELS[m.type] ?? m.type, m.reversedById ? 'Revertido' : null].filter(Boolean).join(' · ');
 

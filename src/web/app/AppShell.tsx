@@ -1,4 +1,5 @@
 import { Link, Outlet } from '@tanstack/react-router';
+import { RateSelector } from '../features/rates/RateWidgets';
 import { PRIMARY_NAV, SECONDARY_NAV, type NavItem } from './navigation';
 
 const SIDEBAR_ITEMS = [...PRIMARY_NAV.filter((item) => item.to !== '/mas'), ...SECONDARY_NAV];
@@ -37,10 +38,13 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-line px-4 py-3">
           <span className="font-mono text-xs font-semibold tracking-[0.25em] text-green xl:invisible">FINANCIAL TERMINAL</span>
+          <div className="flex items-center gap-4">
+          <RateSelector />
           <span className="flex items-center gap-2 text-xs text-muted" aria-label="Estado de conexión">
             <span aria-hidden className="size-2 rounded-full bg-green" />
             Conectado
           </span>
+          </div>
         </header>
         <main className="flex-1 p-4 pb-24 md:pb-6 xl:p-6">
           <Outlet />

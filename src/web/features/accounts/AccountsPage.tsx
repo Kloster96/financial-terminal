@@ -3,6 +3,7 @@ import type { CurrencyCode } from '../../../core';
 import { formatMoney } from '../../lib/format';
 import { newOperationId, parseAmountInput, todayLocal } from '../../lib/input';
 import { Button, ErrorMessage, Panel, TextField } from '../../ui/primitives';
+import { PatrimonyTotal } from '../rates/RateWidgets';
 import { useAccounts, useCreateAccount, useUpdateAccount } from './api';
 
 function CreateAccountForm() {
@@ -12,6 +13,7 @@ function CreateAccountForm() {
   const [name, setName] = useState('');
   const [institution, setInstitution] = useState('');
   const [opening, setOpening] = useState('');
+  const [currency, setCurrency] = useState<'ARS' | 'USD'>('ARS');
   const [openingDate, setOpeningDate] = useState(todayLocal);
   const [problem, setProblem] = useState<string>();
 
@@ -25,6 +27,7 @@ function CreateAccountForm() {
       {
         opId,
         name: name.trim(),
+        currency,
         ...(institution.trim() ? { institution: institution.trim() } : {}),
         ...(amount ? { openingBalance: amount, openingDate } : {}),
       },
@@ -43,6 +46,13 @@ function CreateAccountForm() {
     <form className="grid gap-4 md:grid-cols-2" onSubmit={submit} noValidate>
       <TextField label="Nombre de la cuenta" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej.: Caja de ahorro Galicia" />
       <TextField label="Entidad (opcional)" value={institution} onChange={(e) => setInstitution(e.target.value)} />
+      <label className="flex flex-col gap-1.5 text-sm text-muted">
+        Moneda
+        <select className="min-h-11 rounded-md border border-line bg-bg px-3 text-fg" value={currency} onChange={(e) => setCurrency(e.target.value as 'ARS' | 'USD')}>
+          <option value="ARS">Pesos (ARS)</option>
+          <option value="USD">Dólares (USD)</option>
+        </select>
+      </label>
       <TextField label="Saldo inicial (opcional)" inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0,00" />
       <TextField label="Fecha del saldo inicial" type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
       <div className="flex flex-col gap-3 md:col-span-2">
@@ -90,6 +100,7 @@ export function AccountsPage() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-lg font-semibold">Cuentas</h1>
+      <PatrimonyTotal />
       <Panel title="Mis cuentas">
         <ErrorMessage message={accounts.error?.message ?? update.error?.message} />
         {accounts.isSuccess && list.length === 0 && <p className="text-sm text-muted">Todavía no hay cuentas. Crear la primera abajo.</p>}

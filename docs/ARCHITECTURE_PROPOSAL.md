@@ -1345,3 +1345,17 @@ Criterio para todo listado con muchas filas (Movimientos desde la Etapa 5; **Inv
 - **PC y tablet horizontal (≥ 768 px):** tabla con las columnas del spec y **ordenamiento hecho en el servidor**. Ordenar solo la página cargada daría un orden falso apenas haya más de 50 filas. Las columnas de la tabla se ordenan con botones en los encabezados, con `aria-sort`.
 - **Celular:** lista de tarjetas agrupada por fecha, de la más nueva a la más vieja.
 - **Se renderiza una sola de las dos versiones**, con el hook `useMediaQuery`. No se ocultan copias con CSS: así no hay DOM duplicado ni contenido oculto para tecnologías asistivas.
+
+### 8.16 Etapas reordenadas tras la entrevista al usuario (2026-11-15)
+
+Ver `docs/user-requirements.md`. El usuario no usa inversiones y necesita pesos y dólares y el simulador, así que las etapas que quedan pasan a ser:
+
+| Etapa | Contenido | Estado |
+|-------|-----------|--------|
+| 7 | Pesos y dólares (ADR 0017): cuentas en USD, cotización oficial y MEP diaria (dolarapi.com) con carga manual y aviso de desactualización, compra/venta de dólares, patrimonio convertido que muestra la cotización usada | ✅ |
+| 8 | Objetivos: tres tipos, con o sin fecha, editables, color e ícono, cierre mensual | |
+| 9 | Simulador: interés compuesto, reinversión, aportes, tiempo hasta la meta, escenarios | |
+| 10 | Inicio con los 3 módulos, filtros y acciones rápidas, exportación CSV/XLSX | |
+| 11 | Backups automáticos a Drive/OneDrive | |
+| 12 | `.exe` para Windows | |
+| Postergado | UI de plazos fijos (el motor ya existe), otras inversiones, ajuste por inflación | |

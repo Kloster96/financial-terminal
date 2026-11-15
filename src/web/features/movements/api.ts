@@ -6,6 +6,7 @@ import type {
   ReverseRequest,
   TransferRequest,
 } from '../../../shared/schemas/movements';
+import type { ExchangeRequest } from '../../../shared/schemas/rates';
 import { apiFetch } from '../../api/client';
 
 export interface MovementFilters {
@@ -39,7 +40,8 @@ export const useCategories = () =>
 
 export type MovementSubmission =
   | { kind: 'income' | 'expense'; opId: string; body: IncomeExpenseRequest }
-  | { kind: 'transfer'; opId: string; body: TransferRequest };
+  | { kind: 'transfer'; opId: string; body: TransferRequest }
+  | { kind: 'exchange'; opId: string; body: ExchangeRequest };
 
 export function useRecordMovement() {
   const queryClient = useQueryClient();
