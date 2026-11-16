@@ -1358,6 +1358,12 @@ Ver `docs/user-requirements.md`. El usuario no usa inversiones y necesita pesos 
 | 10 | Simulador: interés compuesto, reinversión, aportes, tiempo hasta la meta, escenarios | |
 
 El 2026-11-16 el usuario volvió al orden original: primero el Inicio y después el simulador (que sigue dentro de v1).
+
+**Mantenimiento pendiente (con fecha):**
+
+| Desde | Tarea | Por qué |
+|-------|-------|---------|
+| 2026-11-26 | Actualizar `hono` a ≥ 4.13.18 y `@hono/node-server` a ≥ 2.1.8, correr la suite completa y `npm audit` | Advisories moderados (GHSA-h7mg-cq63-vhpq y otros). Los arreglos salieron el 11 y 12/11 y la regla del proyecto pide versiones con al menos dos semanas. Mientras tanto, `session-bypass.test.ts` prueba que la sesión no se saltea (ver §8.18) |
 | 11 | Backups automáticos a Drive/OneDrive | |
 | 12 | `.exe` para Windows | |
 | Postergado | UI de plazos fijos (el motor ya existe), otras inversiones, ajuste por inflación | |
