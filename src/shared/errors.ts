@@ -24,6 +24,7 @@ export const SERVER_ERROR_CODES = [
   'ANNUAL_PERIOD_EXISTS',
   'NO_RATE',
   'FUTURE_DATE',
+  'LOCAL_ONLY',
 ] as const;
 export type ServerErrorCode = (typeof SERVER_ERROR_CODES)[number];
 

@@ -1,6 +1,6 @@
 import type { NetworkInterfaceInfo } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { clockFromEnv, isLoopbackAddress, lanAddresses, listenAddresses, parsePort, resolveDataDir, resolveWebDir } from './config';
+import { clockFromEnv, cloudFolderSuggestions, isLoopbackAddress, lanAddresses, listenAddresses, parsePort, resolveDataDir, resolveWebDir } from './config';
 
 describe('resolveDataDir', () => {
   it('uses %APPDATA% on Windows, never the program folder', () => {
@@ -102,5 +102,27 @@ describe('clockFromEnv', () => {
 
   it('refuses a shifted clock outside test mode: it would close months and years for real', () => {
     expect(() => clockFromEnv({ FT_CLOCK_START: '2030-01-01T00:00:00Z' }, () => 0)).toThrow(/FT_TEST_MODE/);
+  });
+});
+
+describe('cloudFolderSuggestions', () => {
+  it('offers OneDrive and Google Drive folders on Windows, with a subfolder for the copies', () => {
+    const exists = (path: string) => ['C:\\Users\\Ana\\OneDrive', 'G:\\Mi unidad'].includes(path);
+    expect(cloudFolderSuggestions('win32', { OneDrive: 'C:\\Users\\Ana\\OneDrive', OneDriveConsumer: 'C:\\Users\\Ana\\OneDrive' }, 'C:\\Users\\Ana', exists, () => [])).toEqual([
+      'C:\\Users\\Ana\\OneDrive\\Financial Terminal backups',
+      'G:\\Mi unidad\\Financial Terminal backups',
+    ]);
+  });
+
+  it('finds the cloud folders macOS keeps in Library/CloudStorage', () => {
+    const list = (path: string) => (path === '/Users/ana/Library/CloudStorage' ? ['GoogleDrive-ana@gmail.com', 'OneDrive-Personal', '.DS_Store'] : []);
+    expect(cloudFolderSuggestions('darwin', {}, '/Users/ana', () => true, list)).toEqual([
+      '/Users/ana/Library/CloudStorage/GoogleDrive-ana@gmail.com/My Drive/Financial Terminal backups',
+      '/Users/ana/Library/CloudStorage/OneDrive-Personal/Financial Terminal backups',
+    ]);
+  });
+
+  it('suggests nothing when no cloud folder exists', () => {
+    expect(cloudFolderSuggestions('win32', {}, 'C:\\Users\\Ana', () => false, () => [])).toEqual([]);
   });
 });

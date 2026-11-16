@@ -1,5 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Database } from './db/connection';
 import { getSettings } from './db/repositories/settings';
 import { toErrorResponse } from './errors';
@@ -8,6 +10,7 @@ import { hostGuard, originGuard, securityHeaders } from './http/security';
 import { requireSession, type AppEnv } from './http/session';
 import { annualRoutes } from './routes/annual';
 import { authRoutes } from './routes/auth';
+import { backupRoutes } from './routes/backups';
 import { dashboardRoutes } from './routes/dashboard';
 import { goalRoutes } from './routes/goals';
 import { movementRoutes } from './routes/movements';
@@ -31,6 +34,10 @@ export interface AppDeps {
   readonly webAssets?: WebAssets;
   /** Source of the daily dollar rates; injected in tests so they never touch the internet. */
   readonly fetchRates?: RatesFetcher;
+  /** Folder holding the database; backups default to a folder inside it. */
+  readonly dataDir?: string;
+  /** Cloud-synced folders on this PC, offered as backup destinations. */
+  readonly cloudFolders?: () => string[];
 }
 
 // No legitimate request body comes close; reject before buffering to avoid memory exhaustion.
@@ -46,6 +53,8 @@ export function createApp({
   logError = console.error,
   webAssets,
   fetchRates = () => fetchDollarRates(),
+  dataDir = join(tmpdir(), 'financial-terminal-data'),
+  cloudFolders = () => [],
 }: AppDeps): Hono<AppEnv> {
   const net = { port: 4280, lanAddresses: () => [], isLoopbackRequest: () => false, ...network };
   const allowedHosts = () => new Set([...LOCAL_HOSTS, ...(getSettings(db).lanEnabled ? net.lanAddresses() : [])]);
@@ -80,6 +89,7 @@ export function createApp({
   api.route('/', goalRoutes(db, now));
   api.route('/', annualRoutes(db, now));
   api.route('/', dashboardRoutes(db, now));
+  api.route('/', backupRoutes(db, now, { dataDir, isLoopbackRequest: net.isLoopbackRequest, cloudFolders }));
 
   app.route('/api', api);
   if (webAssets) mountWebAssets(app as unknown as Hono, webAssets);

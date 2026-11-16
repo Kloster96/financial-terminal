@@ -8,6 +8,7 @@ import { useChangeCredential, useLogout } from '../auth/api';
 import { credentialProblem, type CredentialKind } from '../auth/credential-rules';
 import { GoalSettings } from '../goals/GoalsPage';
 import { HomeModulesSettings } from '../home/HomeModulesSettings';
+import { BackupSettings } from '../backup/BackupSettings';
 import { RateSettings } from '../rates/RateWidgets';
 import { PhoneAccessSettings } from './PhoneAccessSettings';
 
@@ -117,6 +118,7 @@ export function SecuritySettings() {
         </div>
       </Panel>
       <RateSettings />
+      <BackupSettings />
       <HomeModulesSettings />
       <GoalSettings />
       <PhoneAccessSettings />

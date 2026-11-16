@@ -73,3 +73,31 @@ export function isLoopbackAddress(address: string | undefined): boolean {
  */
 export const listenAddresses = (lanEnabled: boolean, lan: readonly string[]): string[] =>
   lanEnabled ? ['127.0.0.1', ...lan] : ['127.0.0.1'];
+
+const BACKUP_SUBFOLDER = 'Financial Terminal backups';
+
+/**
+ * Cloud-synced folders found on this PC, as backup destinations (ADR 0015). Paths are built with the
+ * platform's own separators; `exists` and `list` are injected so this stays testable on any OS.
+ */
+export function cloudFolderSuggestions(
+  platform: NodeJS.Platform,
+  env: Env,
+  home: string,
+  exists: (path: string) => boolean,
+  list: (path: string) => string[],
+): string[] {
+  const path = platform === 'win32' ? win32 : posix;
+  const roots: string[] = [];
+  if (platform === 'win32') {
+    roots.push(...[env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial].filter((p): p is string => Boolean(p)));
+    roots.push('G:\\Mi unidad', 'G:\\My Drive');
+  } else if (platform === 'darwin') {
+    const storage = path.join(home, 'Library', 'CloudStorage');
+    for (const entry of list(storage)) {
+      if (entry.startsWith('GoogleDrive-')) roots.push(path.join(storage, entry, 'My Drive'));
+      else if (entry.startsWith('OneDrive')) roots.push(path.join(storage, entry));
+    }
+  }
+  return [...new Set(roots)].filter(exists).map((root) => path.join(root, BACKUP_SUBFOLDER));
+}

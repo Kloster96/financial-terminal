@@ -67,6 +67,7 @@ export const ERROR_MESSAGES: Record<ApiErrorCode, Message> = {
   UNKNOWN_CATEGORY: text('La categoría elegida no existe.'),
   ANNUAL_PERIOD_EXISTS: text('Ya hay un período para ese año.'),
   FUTURE_DATE: text('La fecha no puede ser posterior a hoy.'),
+  LOCAL_ONLY: text('Esto solo se puede cambiar desde la PC donde corre Financial Terminal.'),
   NO_RATE: text('No hay cotización del dólar cargada. Cargala en Configuración para ver los importes en dólares.'),
   RATES_UNAVAILABLE: text('No se pudo actualizar la cotización (puede faltar conexión a internet). Se sigue usando la última guardada.'),
   LOCKED: ({ retryAfterSeconds }) =>
