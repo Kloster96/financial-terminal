@@ -31,6 +31,16 @@ export function annualPoints(period: AnnualPeriodDto, today: string): Point[] {
   return points;
 }
 
+/** Round gridline values (1, 2 or 5 × 10ⁿ apart), about four of them, inside [low, high]. */
+export function niceTicks(low: number, high: number): number[] {
+  const raw = (high - low) / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const step = ([1, 2, 5, 10].find((m) => m * magnitude >= raw) as number) * magnitude;
+  const ticks: number[] = [];
+  for (let tick = Math.ceil(low / step) * step; tick <= high; tick += step) ticks.push(tick + 0); // + 0 turns -0 into 0
+  return ticks;
+}
+
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
@@ -63,7 +73,7 @@ export function AnnualChart({ period, today }: { period: AnnualPeriodDto; today:
   const plotHeight = HEIGHT - PAD.top - PAD.bottom;
   const xOf = (x: number) => PAD.left + (x / 12) * plotWidth;
   const yOf = (value: string | number) => PAD.top + (1 - (Number(value) - low) / (high - low)) * plotHeight;
-  const ticks = Array.from({ length: 4 }, (_, i) => low + ((high - low) * (i + 0.5)) / 4);
+  const ticks = niceTicks(low, high);
   const monthStep = width < 480 ? 3 : 1;
   const path = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${xOf(p.x).toFixed(1)},${yOf(p.value).toFixed(1)}`).join(' ');
   const shown = active !== null ? points[active] : undefined;
