@@ -9,7 +9,8 @@ import { useMediaQuery, WIDE_LAYOUT } from '../../ui/useMediaQuery';
 import { useAccounts } from '../accounts/api';
 import { useMovements, useReverseMovement, type MovementFilters } from './api';
 import { MovementForm } from './MovementForm';
-import { MovementsByDate, MovementsTable, TYPE_LABELS, type Sort } from './MovementViews';
+import { TYPE_LABELS } from './labels';
+import { MovementsByDate, MovementsTable, type Sort } from './MovementViews';
 
 function ReverseDialog({ movement, onClose }: { movement: MovementDto | null; onClose: () => void }) {
   const reverse = useReverseMovement();
