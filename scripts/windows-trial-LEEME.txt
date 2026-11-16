@@ -1,0 +1,19 @@
+FINANCIAL TERMINAL - VERSION DE PRUEBA PARA WINDOWS
+
+1. Descomprimi la carpeta FinancialTerminal donde quieras (por ejemplo, en Documentos).
+   No la uses desde adentro del zip.
+2. Doble clic en "Iniciar Financial Terminal.bat".
+   - Si Windows muestra "Windows protegio su PC": "Mas informacion" y despues "Ejecutar de todas formas".
+     Pasa porque esta version de prueba no esta firmada.
+   - Se abre una ventana negra y, a los pocos segundos, el navegador.
+   - No cierres la ventana negra mientras uses la app. Para salir, cerrala.
+3. La primera vez la app pide crear un PIN.
+
+Tus datos quedan en %APPDATA%\FinancialTerminal (no en esta carpeta).
+Borrar o reemplazar esta carpeta no borra tus datos.
+
+Si te olvidas el PIN: cerra la ventana negra, doble clic en "Restablecer clave.bat"
+y volve a iniciar la app para crear uno nuevo. Tus datos no se tocan.
+
+Para usarla desde el celular: Configuracion > Acceso desde el celular.
+Windows va a preguntar si permitis el acceso a la red: elegi "Redes privadas".

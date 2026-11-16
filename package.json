@@ -16,7 +16,8 @@
     "reset-password": "tsx src/server/main.ts reset-password",
     "build:web": "vite build",
     "dev:web": "vite",
-    "test:e2e": "npm run build:web && playwright test"
+    "test:e2e": "npm run build:web && playwright test",
+    "build:windows-trial": "node scripts/build-windows-trial.mjs"
   },
   "dependencies": {
     "@hono/node-server": "2.1.5",
