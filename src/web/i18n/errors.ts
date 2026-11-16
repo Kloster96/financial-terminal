@@ -65,6 +65,7 @@ export const ERROR_MESSAGES: Record<ApiErrorCode, Message> = {
   ACCOUNT_NOT_EMPTY: text('Solo se puede archivar una cuenta con saldo cero. Primero hay que transferir o gastar lo que tiene.'),
   ACCOUNT_ARCHIVED: text('La cuenta está archivada. Hay que reactivarla para usarla.'),
   UNKNOWN_CATEGORY: text('La categoría elegida no existe.'),
+  ANNUAL_PERIOD_EXISTS: text('Ya hay un período para ese año.'),
   RATES_UNAVAILABLE: text('No se pudo actualizar la cotización (puede faltar conexión a internet). Se sigue usando la última guardada.'),
   LOCKED: ({ retryAfterSeconds }) =>
     `Demasiados intentos fallidos. Se podrá volver a intentar en ${formatWait(retryAfterSeconds)}.`,

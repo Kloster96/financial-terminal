@@ -18,14 +18,14 @@ export function upsertRate(db: Database, rate: StoredRate): void {
   ).run(rate.type, rate.buy, rate.sell, rate.date, rate.source);
 }
 
-/** Newest date first; on the same day a manual rate wins over the API's. */
-export function latestRate(db: Database, type: RateType): StoredRate | undefined {
+/** Newest date first (up to `asOf`, if given); on the same day a manual rate wins over the API's. */
+export function latestRate(db: Database, type: RateType, asOf = '9999-12-31'): StoredRate | undefined {
   const row = db
     .prepare(
       `SELECT rate_type, buy, sell, rate_date, source FROM exchange_rates
-       WHERE rate_type = ? AND base_currency = 'USD' AND quote_currency = 'ARS'
+       WHERE rate_type = ? AND base_currency = 'USD' AND quote_currency = 'ARS' AND rate_date <= ?
        ORDER BY rate_date DESC, source = 'manual' DESC, fetched_at DESC LIMIT 1`,
     )
-    .get(type) as { rate_type: RateType; buy: string; sell: string | null; rate_date: string; source: 'api' | 'manual' } | undefined;
+    .get(type, asOf) as { rate_type: RateType; buy: string; sell: string | null; rate_date: string; source: 'api' | 'manual' } | undefined;
   return row ? { type: row.rate_type, buy: row.buy, sell: row.sell, date: row.rate_date, source: row.source } : undefined;
 }

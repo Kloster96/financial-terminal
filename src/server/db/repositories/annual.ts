@@ -1,0 +1,89 @@
+import type { PatrimonySummary } from '../../../core';
+import type { Database } from '../connection';
+
+export interface AnnualPeriodRow {
+  year: number;
+  currency: string;
+  initialCapitalMinor: bigint;
+  targetGrowth: string;
+  status: 'open' | 'closed';
+  closingPatrimonyMinor: bigint | null;
+  closedAt: string | null;
+}
+
+const toRow = (row: Record<string, unknown>): AnnualPeriodRow => ({
+  year: Number(row.year),
+  currency: row.currency as string,
+  initialCapitalMinor: row.initial_capital_minor as bigint,
+  targetGrowth: row.target_growth as string,
+  status: row.status as AnnualPeriodRow['status'],
+  closingPatrimonyMinor: row.closing_patrimony_minor as bigint | null,
+  closedAt: row.closed_at as string | null,
+});
+
+const SELECT = 'SELECT year, currency, initial_capital_minor, target_growth, status, closing_patrimony_minor, closed_at FROM annual_periods';
+
+export function listAnnualPeriods(db: Database): AnnualPeriodRow[] {
+  return (db.prepare(`${SELECT} ORDER BY year DESC`).all() as Record<string, unknown>[]).map(toRow);
+}
+
+export function getAnnualPeriod(db: Database, year: number): AnnualPeriodRow | undefined {
+  const row = db.prepare(`${SELECT} WHERE year = ?`).get(year) as Record<string, unknown> | undefined;
+  return row ? toRow(row) : undefined;
+}
+
+export function insertAnnualPeriod(db: Database, input: { year: number; currency: string; initialCapitalMinor: bigint; targetGrowth: string }): void {
+  db.prepare('INSERT INTO annual_periods (year, currency, initial_capital_minor, target_growth) VALUES (?, ?, ?, ?)').run(
+    input.year,
+    input.currency,
+    input.initialCapitalMinor,
+    input.targetGrowth,
+  );
+}
+
+export function updateAnnualPeriod(db: Database, year: number, values: { initialCapitalMinor: bigint; targetGrowth: string }): void {
+  db.prepare('UPDATE annual_periods SET initial_capital_minor = ?, target_growth = ? WHERE year = ?').run(values.initialCapitalMinor, values.targetGrowth, year);
+}
+
+export function closeAnnualPeriod(db: Database, year: number, closingPatrimonyMinor: bigint, now: Date): void {
+  db.prepare("UPDATE annual_periods SET status = 'closed', closing_patrimony_minor = ?, closed_at = ? WHERE year = ?").run(
+    closingPatrimonyMinor,
+    now.toISOString(),
+    year,
+  );
+}
+
+// ---------- Monthly snapshots ----------
+
+export interface SnapshotRow {
+  month: string;
+  patrimonyMinor: bigint;
+}
+
+export function listSnapshots(db: Database, from: string, to: string): SnapshotRow[] {
+  return (db.prepare('SELECT month, patrimony_minor FROM monthly_snapshots WHERE month BETWEEN ? AND ? ORDER BY month').all(from, to) as Record<string, unknown>[]).map(
+    (row) => ({ month: row.month as string, patrimonyMinor: row.patrimony_minor as bigint }),
+  );
+}
+
+export function hasSnapshot(db: Database, month: string): boolean {
+  return db.prepare('SELECT 1 FROM monthly_snapshots WHERE month = ?').get(month) !== undefined;
+}
+
+/** A month's closing picture, with the rate used to value dollars (empty if none was needed or available). */
+export function insertSnapshot(db: Database, month: string, summary: PatrimonySummary, ratesUsed: readonly unknown[], now: Date): void {
+  db.prepare(
+    `INSERT INTO monthly_snapshots (month, currency, patrimony_minor, available_minor, investments_minor, pending_interest_minor, pending_loans_minor, fx_rates_used, closed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    month,
+    summary.currency,
+    summary.total.amountMinor,
+    summary.available.amountMinor,
+    summary.investments.amountMinor,
+    summary.pendingInterest.amountMinor,
+    summary.pendingLoans.amountMinor,
+    JSON.stringify(ratesUsed),
+    now.toISOString(),
+  );
+}

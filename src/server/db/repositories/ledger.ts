@@ -35,11 +35,19 @@ export function insertTransaction(db: Database, tx: Transaction, options: { cate
   }
 }
 
-/** Exact per-account balances, summed as 64-bit integers by SQLite. */
-export function accountBalances(db: Database): Map<string, Money> {
-  const rows = db
-    .prepare('SELECT account_id, currency, SUM(amount_minor) AS balance FROM transaction_lines GROUP BY account_id, currency')
-    .all() as unknown as { account_id: string; currency: string; balance: bigint }[];
+/** Exact per-account balances, summed as 64-bit integers by SQLite; `asOf` keeps only movements booked up to that day. */
+export function accountBalances(db: Database, asOf?: string): Map<string, Money> {
+  const rows = (
+    asOf === undefined
+      ? db.prepare('SELECT account_id, currency, SUM(amount_minor) AS balance FROM transaction_lines GROUP BY account_id, currency').all()
+      : db
+          .prepare(
+            `SELECT l.account_id, l.currency, SUM(l.amount_minor) AS balance
+             FROM transaction_lines l JOIN transactions t ON t.id = l.transaction_id
+             WHERE t.booked_on <= ? GROUP BY l.account_id, l.currency`,
+          )
+          .all(asOf)
+  ) as unknown as { account_id: string; currency: string; balance: bigint }[];
   return new Map(rows.map((row) => [row.account_id, money(row.balance, toCurrency(row.currency))]));
 }
 

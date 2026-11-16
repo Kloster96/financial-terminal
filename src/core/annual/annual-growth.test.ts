@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ars } from '../__fixtures__/accounts';
 import { expectDomainError } from '../__fixtures__/assertions';
 import { fromMajor } from '../money/money';
-import { computeAnnualGrowth } from './annual-growth';
+import { computeAnnualGrowth, growthToPercent, percentToGrowth } from './annual-growth';
 
 describe('computeAnnualGrowth', () => {
   it('compares against the initial capital of the year, never the previous month', () => {
@@ -46,5 +46,19 @@ describe('computeAnnualGrowth', () => {
       () => computeAnnualGrowth({ initialCapital: ars('1'), targetGrowth: '0.5', current: fromMajor('1', 'USD') }),
       'CURRENCY_MISMATCH',
     );
+  });
+});
+
+describe('target growth as a percentage', () => {
+  it('converts the percentage the user types into the stored fraction and back', () => {
+    expect(percentToGrowth('50')).toBe('0.5');
+    expect(percentToGrowth('12.5')).toBe('0.125');
+    expect(percentToGrowth('-10')).toBe('-0.1');
+    expect(growthToPercent('0.5')).toBe('50');
+    expect(growthToPercent('0.125')).toBe('12.5');
+  });
+
+  it('rejects malformed percentages and losing everything or more', () => {
+    for (const bad of ['', 'mucho', '1e3', '-100', '-150']) expectDomainError(() => percentToGrowth(bad), 'INVALID_RATE');
   });
 });

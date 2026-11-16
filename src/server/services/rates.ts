@@ -49,9 +49,9 @@ export function setManualRate(db: Database, input: ManualRateRequest, now: Date)
   return currentRates(db, now);
 }
 
-/** The rate used to convert dollars into pesos for the totals, if any exists. */
-export function displayConversion(db: Database, now: Date): { type: RateTypeName; rate: RateDto; conversion: ConversionRate } | null {
+/** The rate used to convert dollars into pesos for the totals (the one in force on `asOf`, if given). */
+export function displayConversion(db: Database, now: Date, asOf?: string): { type: RateTypeName; rate: RateDto; conversion: ConversionRate } | null {
   const type = getSettings(db).displayRateType;
-  const rate = toDto(latestRate(db, type), db, now);
+  const rate = toDto(latestRate(db, type, asOf), db, now);
   return rate ? { type, rate, conversion: { from: 'USD', to: 'ARS', rate: rate.buy } } : null;
 }

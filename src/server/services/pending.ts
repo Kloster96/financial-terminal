@@ -124,10 +124,10 @@ export function voidPending(db: Database, opId: string, id: string, input: VoidP
 
 export const listPending = (db: Database, status: PendingStatusFilter): PendingDto[] => listRows(db, status).map(toDto);
 
-/** The patrimony converted with the display rate (ADR 0017), plus that rate. */
-export function patrimonySummary(db: Database, now: Date) {
-  const display = displayConversion(db, now);
-  const summary = computePatrimony(listAccounts(db), accountBalances(db), toCurrency(getSettings(db).baseCurrency), display ? [display.conversion] : []);
+/** The patrimony converted with the display rate (ADR 0017), plus that rate; `asOf` gives it at the end of that day. */
+export function patrimonySummary(db: Database, now: Date, asOf?: string) {
+  const display = displayConversion(db, now, asOf);
+  const summary = computePatrimony(listAccounts(db), accountBalances(db, asOf), toCurrency(getSettings(db).baseCurrency), display ? [display.conversion] : []);
   return { summary, display };
 }
 

@@ -61,7 +61,7 @@ const KIND_TO_ROW: Record<GoalKind, Pick<GoalRecord, 'module' | 'recurrence'>> =
 const kindOf = (goal: GoalRecord): GoalKind => (goal.module === 'patrimonial' ? 'total' : goal.recurrence === 'monthly' ? 'monthly' : 'purchase');
 const today = (db: Database, now: Date): LocalDate => toLocalDate(now, getSettings(db).timezone);
 
-function progressDto(progress: GoalProgress): GoalProgressDto {
+export function progressDto(progress: GoalProgress): GoalProgressDto {
   return {
     current: toMajorString(progress.current),
     percent: progress.percent.toFixed(2),

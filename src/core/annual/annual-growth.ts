@@ -53,3 +53,16 @@ export function computeAnnualGrowth(input: {
     targetProgress: computeGoalProgress(targetPatrimony, current),
   };
 }
+
+const PERCENT_PATTERN = /^-?\d{1,6}(?:\.\d{1,4})?$/;
+
+/** "50" (what the user types) → "0.5" (what is stored and computed). */
+export function percentToGrowth(percent: string): string {
+  if (!PERCENT_PATTERN.test(percent)) throw new DomainError('INVALID_RATE', `Invalid annual target percentage "${percent}"`);
+  const growth = new D(percent).div(100);
+  parseGrowth(growth.toFixed());
+  return growth.toFixed();
+}
+
+/** "0.5" → "50". */
+export const growthToPercent = (growth: string): string => parseGrowth(growth).mul(100).toFixed();
