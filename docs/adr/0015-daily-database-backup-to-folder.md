@@ -23,3 +23,12 @@ Todos los datos están en un único archivo en el disco de la PC. Copiar un `.db
 - Una falla del disco de la PC se recupera desde la nube, perdiendo como máximo un día.
 - Los backups en la nube son legibles por quien acceda a esa cuenta: se recomienda activar 2FA, y queda documentado en la guía.
 - Restaurar es un procedimiento manual documentado (`docs/runbooks/restore.md`) que valida el archivo antes de reemplazar la base.
+
+## Implementación (2026-11-16)
+
+- `src/server/services/backup.ts`: `VACUUM INTO` a un temporal oculto en la carpeta destino, `integrity_check`, modo de diario `DELETE` (un solo archivo, sin `-wal`) y renombre. Solo se podan archivos `financial-terminal-backup-AAAA-MM-DD-HHMMSS.db`.
+- Carpeta por defecto: `backups` dentro de la carpeta de datos. Configuración sugiere las carpetas de OneDrive y Google Drive que encuentra en la PC. Cambiar la carpeta solo se permite desde la PC (`LOCAL_ONLY`): desde la red podría apuntar a cualquier ruta.
+- Se revisa al iniciar y cada hora; se hace si la última copia exitosa tiene 24 h o más. La UI avisa en todas las pantallas si pasan más de 3 días sin una copia exitosa.
+- **Antes de migrar** una base existente se hace una copia; si falla, la app no arranca y no cambia nada.
+- `POST /backups/run` no pasa por `runOperation`: `VACUUM INTO` no puede correr dentro de una transacción, y repetirlo solo genera otra copia fechada.
+- Restauración: `docs/runbooks/restore.md`.

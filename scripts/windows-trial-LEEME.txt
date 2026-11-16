@@ -1,5 +1,9 @@
 FINANCIAL TERMINAL - VERSION DE PRUEBA PARA WINDOWS
 
+Esta version de prueba todavia NO tiene el simulador (interes compuesto, escenarios):
+llega en la proxima version. Todo lo que cargues ahora se conserva al actualizar.
+
+COMO INICIARLA
 1. Descomprimi la carpeta FinancialTerminal donde quieras (por ejemplo, en Documentos).
    No la uses desde adentro del zip.
 2. Doble clic en "Iniciar Financial Terminal.bat".
@@ -9,11 +13,33 @@ FINANCIAL TERMINAL - VERSION DE PRUEBA PARA WINDOWS
    - No cierres la ventana negra mientras uses la app. Para salir, cerrala.
 3. La primera vez la app pide crear un PIN.
 
-Tus datos quedan en %APPDATA%\FinancialTerminal (no en esta carpeta).
-Borrar o reemplazar esta carpeta no borra tus datos.
+DONDE ESTAN TUS DATOS
+Tus datos estan en la carpeta %APPDATA%\FinancialTerminal (archivo financial-terminal.db),
+NO en esta carpeta. Para abrirla: tecla Windows + R, escribi %APPDATA%\FinancialTerminal y Enter.
+Borrar o reemplazar esta carpeta (por ejemplo, al instalar una version nueva) no borra tus datos.
+Al actualizar, la app guarda una copia antes de cambiar nada.
 
-Si te olvidas el PIN: cerra la ventana negra, doble clic en "Restablecer clave.bat"
-y volve a iniciar la app para crear uno nuevo. Tus datos no se tocan.
+COPIAS DE SEGURIDAD
+- Automaticas: todos los dias se guarda una copia en %APPDATA%\FinancialTerminal\backups
+  (se conservan las ultimas 30).
+- Recomendado: en Configuracion > Copias de seguridad elegi una carpeta de Google Drive u OneDrive,
+  asi la copia queda tambien en la nube si a la PC le pasa algo.
+- Copia a mano, con la app abierta: Configuracion > Copias de seguridad > "Hacer una copia ahora".
+- Copia a mano, sin la app: cerra la ventana negra y copia la carpeta %APPDATA%\FinancialTerminal
+  completa a un pendrive o a la nube. No copies el archivo con la app abierta.
+- Para volver a una copia, segui los pasos de "Restaurar una copia" mas abajo.
 
-Para usarla desde el celular: Configuracion > Acceso desde el celular.
-Windows va a preguntar si permitis el acceso a la red: elegi "Redes privadas".
+RESTAURAR UNA COPIA
+1. Cerra la ventana negra.
+2. En %APPDATA%\FinancialTerminal renombra financial-terminal.db a financial-terminal.db.anterior
+   (y si existen, tambien financial-terminal.db-wal y financial-terminal.db-shm).
+3. Copia ahi la copia elegida (financial-terminal-backup-...db) y renombrala a financial-terminal.db.
+4. Inicia la app de nuevo.
+
+SI TE OLVIDAS EL PIN
+Cerra la ventana negra, doble clic en "Restablecer clave.bat" y volve a iniciar la app para crear
+uno nuevo. Tus datos no se tocan.
+
+DESDE EL CELULAR
+Configuracion > Acceso desde el celular. Windows va a preguntar si permitis el acceso a la red:
+elegi "Redes privadas".

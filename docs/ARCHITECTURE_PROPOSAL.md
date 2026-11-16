@@ -1364,7 +1364,7 @@ El 2026-11-16 el usuario volvió al orden original: primero el Inicio y después
 | Desde | Tarea | Por qué |
 |-------|-------|---------|
 | 2026-11-26 | Actualizar `hono` a ≥ 4.13.18 y `@hono/node-server` a ≥ 2.1.8, correr la suite completa y `npm audit` | Advisories moderados (GHSA-h7mg-cq63-vhpq y otros). Los arreglos salieron el 11 y 12/11 y la regla del proyecto pide versiones con al menos dos semanas. Mientras tanto, `session-bypass.test.ts` prueba que la sesión no se saltea (ver §8.18) |
-| 11 | Backups automáticos a Drive/OneDrive | |
+| 11 | Backups automáticos a Drive/OneDrive | ✅ (adelantado el 2026-11-16, antes de la carga de datos reales) |
 | 12 | `.exe` para Windows | |
 | Postergado | UI de plazos fijos (el motor ya existe), otras inversiones, ajuste por inflación | |
 
