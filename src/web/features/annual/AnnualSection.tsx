@@ -9,6 +9,7 @@ import { STATUS_COLORS } from '../../ui/tokens/colors';
 import { ProgressBar } from '../goals/GoalCard';
 import { annualPoints, AnnualChart } from './AnnualChart';
 import { useAnnualPeriods, useCloseAnnualPeriod, useCreateAnnualPeriod, useUpdateAnnualPeriod } from './api';
+import { RecalculateButton } from './RecalculateSnapshots';
 
 const PERCENT = /^-?\d{1,6}(?:[.,]\d{1,4})?$/;
 
@@ -164,7 +165,10 @@ export function AnnualSection() {
     <section aria-label="Evolución anual" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-muted">Evolución anual</h2>
-        {suggestion && <Button onClick={() => setCreating(true)}>Empezar el período {suggestion.year}</Button>}
+        <div className="flex flex-wrap gap-2">
+          <RecalculateButton />
+          {suggestion && <Button onClick={() => setCreating(true)}>Empezar el período {suggestion.year}</Button>}
+        </div>
       </div>
       <ErrorMessage message={annual.error?.message} />
       {annual.data?.periods.length === 0 && <p className="text-sm text-muted">Todavía no hay períodos anuales.</p>}

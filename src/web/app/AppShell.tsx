@@ -1,4 +1,5 @@
 import { Link, Outlet } from '@tanstack/react-router';
+import { StaleSnapshotsNotice } from '../features/annual/RecalculateSnapshots';
 import { RateSelector } from '../features/rates/RateWidgets';
 import { PRIMARY_NAV, SECONDARY_NAV, type NavItem } from './navigation';
 
@@ -46,7 +47,8 @@ export function AppShell() {
           </span>
           </div>
         </header>
-        <main className="flex-1 p-4 pb-24 md:pb-6 xl:p-6">
+        <main className="flex flex-1 flex-col gap-4 p-4 pb-24 md:pb-6 xl:p-6">
+          <StaleSnapshotsNotice />
           <Outlet />
         </main>
       </div>
