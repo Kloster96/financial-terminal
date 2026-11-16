@@ -1373,3 +1373,27 @@ El 2026-11-16 el usuario volvió al orden original: primero el Inicio y después
 - **Cierre:** un año pasado se cierra solo con su patrimonio al 31/12; también se puede cerrar a mano con el patrimonio de hoy. Un período cerrado no se edita.
 - **Nuevo período:** solo para el año en curso o uno pasado. Se sugiere como capital inicial el cierre del año anterior o, si no existe, el patrimonio de hoy; el usuario puede cambiarlo. Los períodos anteriores se conservan.
 - **API:** `GET/POST /annual-periods`, `PATCH /annual-periods/:year`, `POST /annual-periods/:year/close`, `POST /annual-periods/snapshots/recalculate`.
+
+### 8.18 Inicio: filtros, acciones rápidas y módulos personalizables (Etapa 9, 2026-11-16)
+
+Pedido del usuario (ver `docs/user-requirements.md`, pregunta 2). El Inicio tiene el bloque **Patrimonio Global** fijo arriba y debajo los **tres módulos del spec** (01 metas patrimoniales, 02 metas secundarias, 03 evolución anual).
+
+**Filtros.** Viven en la URL del Inicio (`?moneda=USD&periodo=mes&cuenta=…`), así funcionan atrás, favoritos y recarga. No se guardan.
+
+| Filtro | Qué cambia | Qué no cambia |
+|--------|------------|---------------|
+| **Moneda** (ARS / USD) | Todos los importes del Inicio. Para ver en dólares se usa la inversa de la cotización elegida (compra, ADR 0017), y se muestra cuál y de qué fecha. Las cuentas en dólares no se convierten ida y vuelta: el patrimonio se calcula directamente en la moneda pedida. | Los porcentajes (se calculan en pesos, la moneda de las metas). |
+| **Período** (este mes, mes anterior, este año, personalizado) | El resumen del período dentro del bloque Patrimonio Global: ingresos, gastos y resultado. | El patrimonio, que es siempre el de hoy, y las metas, que tienen su propio período. |
+| **Cuenta** (todas o una) | El bloque Patrimonio Global (saldo de esa cuenta) y el resumen del período (movimientos que la tocan). | Los módulos 01–03: las metas se miden contra el patrimonio total. La pantalla lo aclara cuando hay una cuenta elegida. |
+
+**EUR:** la app no tiene cotización del euro (dolarapi.com se usa solo para el dólar, y `exchange_rates` guarda USD/ARS). El selector la muestra deshabilitada con el motivo. Sumar el euro requiere una migración y una fuente de cotización; queda como mejora.
+
+**Resumen del período.** Ingresos = líneas de cuentas de ingreso; gastos = líneas de cuentas de gasto, con fecha dentro del período. Las reversiones se netean solas. La compra/venta de dólares y los saldos iniciales no cuentan, porque pasan por cuentas de patrimonio neto. Los importes en otra moneda se convierten con la cotización de hoy, y la pantalla lo dice.
+
+**Acciones rápidas.** Nuevo movimiento, aportar a una meta y acreditar un pendiente, en diálogos que reutilizan los formularios existentes. En el celular, "Nuevo movimiento" es además un botón flotante (hallazgo 21).
+
+**Módulos personalizables.** `app_settings.home_modules` (migración 004) guarda el orden y la visibilidad: `[{"key":"patrimonial","visible":true}, …]`. Por defecto, los tres visibles en el orden del spec. Se editan desde Configuración (mostrar/ocultar y subir/bajar). El bloque Patrimonio Global no se puede ocultar.
+
+**API.** `GET /dashboard?currency=&from=&to=&accountId=` devuelve todo ya calculado y convertido; `PUT /settings/home-modules`.
+
+**Exportación** CSV/XLSX de movimientos y saldos, generada en el navegador.
