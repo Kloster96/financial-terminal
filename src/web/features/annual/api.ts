@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AnnualListingDto, CreateAnnualPeriodRequest, RecalculateSnapshotsRequest, UpdateAnnualPeriodRequest } from '../../../shared/schemas/annual';
 import { apiFetch } from '../../api/client';
+import { newOperationId } from '../../lib/input';
 
 export const useAnnualPeriods = () => useQuery({ queryKey: ['annual-periods'], queryFn: () => apiFetch<AnnualListingDto>('/annual-periods') });
 
@@ -17,4 +18,4 @@ export const useRecalculateSnapshots = () =>
   useAnnualWrite(({ opId, ...body }: RecalculateSnapshotsRequest & { opId: string }) =>
     apiFetch<{ months: number; changed: number }>('/annual-periods/snapshots/recalculate', { method: 'POST', body, idempotencyKey: opId }),
   );
-export const useCloseAnnualPeriod =() => useAnnualWrite((year: number) => apiFetch(`/annual-periods/${year}/close`, { method: 'POST', body: {} }));
+export const useCloseAnnualPeriod = () => useAnnualWrite((year: number) => apiFetch(`/annual-periods/${year}/close`, { method: 'POST', body: {}, idempotencyKey: newOperationId() }));

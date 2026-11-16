@@ -3,6 +3,7 @@ import { displayRateTypeSchema, manualRateSchema } from '../../shared/schemas/ra
 import type { Database } from '../db/connection';
 import { setDisplayRateType } from '../db/repositories/settings';
 import { parseBody } from '../http/errors';
+import { rejectFutureDates } from '../http/dates';
 import type { AppEnv } from '../http/session';
 import { currentRates, refreshRates, setManualRate, type RatesFetcher } from '../services/rates';
 
@@ -15,6 +16,7 @@ export function rateRoutes(db: Database, now: () => Date, fetchRates: RatesFetch
 
   routes.put('/exchange-rates/manual', async (c) => {
     const body = await parseBody(c, manualRateSchema);
+    rejectFutureDates(db, now(), body.rateDate);
     return c.json(setManualRate(db, body, now()));
   });
 

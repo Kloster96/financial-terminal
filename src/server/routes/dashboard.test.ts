@@ -57,7 +57,7 @@ describe('Patrimonio Global and module 01', () => {
     await account('Galicia', '36000000');
     await post('/api/annual-periods', { year: 2026, initialCapital: '30000000', targetGrowthPercent: '50' });
     const view = await dashboard();
-    expect(view.year).toEqual({ year: 2026, initialCapital: '30000000.00', growthAmount: '6000000.00', growthPercent: '20.00' });
+    expect(view.year).toEqual({ year: 2026, currency: 'ARS', initialCapital: '30000000.00', growthAmount: '6000000.00', growthPercent: '20.00' });
     expect(view.annual).toMatchObject({ year: 2026, initialCapital: '30000000.00' });
   });
 });

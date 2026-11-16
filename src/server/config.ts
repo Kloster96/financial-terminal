@@ -31,6 +31,8 @@ export const resolveWebDir = (env: Env, cwd: string): string => env.FT_WEB_DIR ?
  */
 export function clockFromEnv(env: Env, realNow: () => number = Date.now): () => Date {
   if (env.FT_CLOCK_START === undefined) return () => new Date(realNow());
+  // A shifted clock closes months and years and writes snapshots for real: tests only.
+  if (env.FT_TEST_MODE !== '1') throw new Error('FT_CLOCK_START is only allowed together with FT_TEST_MODE=1');
   const start = Date.parse(env.FT_CLOCK_START);
   if (Number.isNaN(start)) throw new Error(`FT_CLOCK_START must be an ISO date-time, got "${env.FT_CLOCK_START}"`);
   const startedAt = realNow();

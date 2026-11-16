@@ -16,6 +16,7 @@ import {
   toMajorString,
   type CurrencyCode,
   type LocalDate,
+  type PatrimonySummary,
   type Money,
 } from '../../core';
 import type {
@@ -40,6 +41,7 @@ import {
   updateAnnualPeriod,
   updateSnapshot,
   type AnnualPeriodRow,
+  type SnapshotWithRates,
   type StoredRateUsed,
 } from '../db/repositories/annual';
 import { insertAudit } from '../db/repositories/audit';
@@ -144,7 +146,8 @@ export function createAnnualPeriod(db: Database, opId: string, input: CreateAnnu
   });
 }
 
-export function updateAnnual(db: Database, year: number, input: UpdateAnnualPeriodRequest): void {
+export function updateAnnual(db: Database, year: number, input: UpdateAnnualPeriodRequest, now: Date): void {
+  rolloverAnnual(db, now); // a year that already ended is closed before anything is written to it
   inTransaction(db, () => {
     const period = requireOpen(db, year);
     const initialCapital = input.initialCapital !== undefined ? fromMajor(input.initialCapital, toCurrency(period.currency)) : undefined;
@@ -156,15 +159,23 @@ export function updateAnnual(db: Database, year: number, input: UpdateAnnualPeri
   });
 }
 
-/** Closing by hand takes the patrimony of today (or of December 31st for a past year). */
-export function closeAnnual(db: Database, year: number, now: Date): void {
-  inTransaction(db, () => {
+/** Closing by hand takes today's patrimony; past years are closed by the rollover with their December 31st one. */
+export function closeAnnual(db: Database, opId: string, year: number, now: Date) {
+  rolloverAnnual(db, now);
+  return runOperation(db, { opId, kind: 'close_annual_period', payload: { year } }, () => {
     requireOpen(db, year);
-    const current = today(db, now);
-    const asOf = yearEnd(year) < current ? yearEnd(year) : current;
-    closeAnnualPeriod(db, year, patrimonyAt(db, now, asOf).summary.total.amountMinor, now);
+    closeAnnualPeriod(db, year, patrimonyAt(db, now, today(db, now)).summary.total.amountMinor, now);
+    return { ok: true };
   });
 }
+
+/** Snapshots and the ledger agree only if every part of the patrimony matches, not just the total. */
+const sameComposition = (summary: PatrimonySummary, snapshot: SnapshotWithRates) =>
+  summary.total.amountMinor === snapshot.patrimonyMinor &&
+  summary.available.amountMinor === snapshot.availableMinor &&
+  summary.investments.amountMinor === snapshot.investmentsMinor &&
+  summary.pendingInterest.amountMinor === snapshot.pendingInterestMinor &&
+  summary.pendingLoans.amountMinor === snapshot.pendingLoansMinor;
 
 // ---------- Recalculating closed months ----------
 
@@ -184,7 +195,7 @@ function revalue(db: Database, now: Date, month: string, stored: readonly Stored
 /** The first closed month whose snapshot no longer matches the ledger (e.g. after a backdated movement). */
 export function staleSnapshotFrom(db: Database, now: Date): string | null {
   for (const snapshot of listSnapshotsWithRates(db, '0000-01-01', startOfMonth(today(db, now)))) {
-    if (revalue(db, now, snapshot.month, snapshot.ratesUsed).summary.total.amountMinor !== snapshot.patrimonyMinor) return snapshot.month;
+    if (!sameComposition(revalue(db, now, snapshot.month, snapshot.ratesUsed).summary, snapshot)) return snapshot.month;
   }
   return null;
 }
@@ -205,7 +216,7 @@ export function recalculateSnapshots(db: Database, opId: string, input: Recalcul
     const after: { month: string; patrimonyMinor: bigint }[] = [];
     for (const snapshot of snapshots) {
       const { summary, ratesUsed } = revalue(db, now, snapshot.month, snapshot.ratesUsed);
-      if (summary.total.amountMinor === snapshot.patrimonyMinor) continue;
+      if (sameComposition(summary, snapshot)) continue;
       updateSnapshot(db, snapshot.month, summary, ratesUsed, now);
       before.push({ month: snapshot.month, patrimonyMinor: snapshot.patrimonyMinor });
       after.push({ month: snapshot.month, patrimonyMinor: summary.total.amountMinor });

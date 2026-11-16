@@ -92,6 +92,8 @@ describe('creating, editing and closing periods', () => {
 
   it('closes a year when the next one starts; the new year starts from the previous closing and the old one stays', async () => {
     await openPeriod(2026, '30000000');
+    now = new Date('2026-12-20T15:00:00Z');
+    client.renewSession();
     await post('/api/transactions/income', { accountId: await galicia(), amount: '1000000', bookedOn: '2026-12-20', description: 'Aguinaldo' });
 
     now = new Date('2027-01-10T15:00:00Z');
@@ -136,9 +138,9 @@ describe('annual period edge cases', () => {
     expect(await period(2026)).toMatchObject({ initialCapital: '30000000.00', targetGrowthPercent: '25' });
   });
 
-  it('closing a past year by hand takes its December 31st patrimony', async () => {
+  it('a past year is already closed with its December 31st patrimony, so it cannot be closed by hand', async () => {
     await openPeriod(2025, '1000000');
-    expect((await post('/api/annual-periods/2025/close', {})).status).toBe(200);
+    expect(errorCode((await post('/api/annual-periods/2025/close', {})).body)).toBe('PERIOD_CLOSED');
     expect(await period(2025)).toMatchObject({ status: 'closed', current: '0.00', growthPercent: '-100.00' });
   });
 });

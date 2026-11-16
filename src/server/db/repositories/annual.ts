@@ -74,16 +74,30 @@ export interface StoredRateUsed {
   rate: string;
 }
 
-/** Every snapshot from `from` (inclusive) to `before` (exclusive), oldest first, with the rates it was valued with. */
-export function listSnapshotsWithRates(db: Database, from: string, before: string): (SnapshotRow & { ratesUsed: StoredRateUsed[] })[] {
+export interface SnapshotWithRates extends SnapshotRow {
+  availableMinor: bigint;
+  investmentsMinor: bigint;
+  pendingInterestMinor: bigint;
+  pendingLoansMinor: bigint;
+  ratesUsed: StoredRateUsed[];
+}
+
+/** Every snapshot from `from` (inclusive) to `before` (exclusive), oldest first, with its composition and rates. */
+export function listSnapshotsWithRates(db: Database, from: string, before: string): SnapshotWithRates[] {
   return (
-    db.prepare('SELECT month, patrimony_minor, fx_rates_used FROM monthly_snapshots WHERE month >= ? AND month < ? ORDER BY month').all(from, before) as Record<
-      string,
-      unknown
-    >[]
+    db
+      .prepare(
+        `SELECT month, patrimony_minor, available_minor, investments_minor, pending_interest_minor, pending_loans_minor, fx_rates_used
+         FROM monthly_snapshots WHERE month >= ? AND month < ? ORDER BY month`,
+      )
+      .all(from, before) as Record<string, unknown>[]
   ).map((row) => ({
     month: row.month as string,
     patrimonyMinor: row.patrimony_minor as bigint,
+    availableMinor: row.available_minor as bigint,
+    investmentsMinor: row.investments_minor as bigint,
+    pendingInterestMinor: row.pending_interest_minor as bigint,
+    pendingLoansMinor: row.pending_loans_minor as bigint,
     ratesUsed: JSON.parse(row.fx_rates_used as string) as StoredRateUsed[],
   }));
 }

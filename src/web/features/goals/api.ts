@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/schemas/goals';
 import type { AppSettings } from '../../../shared/schemas/settings';
 import { apiFetch } from '../../api/client';
+import { newOperationId } from '../../lib/input';
 
 export const useGoals = (includeArchived: boolean) =>
   useQuery({ queryKey: ['goals', includeArchived], queryFn: () => apiFetch<{ goals: GoalDto[] }>(`/goals${includeArchived ? '?archived=all' : ''}`) });
@@ -30,9 +31,10 @@ function useGoalWrite<T>(request: (input: T) => Promise<unknown>) {
 export const useCreateGoal = () =>
   useGoalWrite(({ opId, ...body }: CreateGoalRequest & { opId: string }) => apiFetch('/goals', { method: 'POST', body, idempotencyKey: opId }));
 export const useUpdateGoal = () => useGoalWrite(({ id, ...body }: UpdateGoalRequest & { id: string }) => apiFetch(`/goals/${id}`, { method: 'PATCH', body }));
-export const useReorderGoals = () => useGoalWrite((ids: string[]) => apiFetch('/goals/reorder', { method: 'POST', body: { ids } }));
+export const useReorderGoals = () =>
+  useGoalWrite((ids: string[]) => apiFetch('/goals/reorder', { method: 'POST', body: { ids }, idempotencyKey: newOperationId() }));
 export const useArchiveGoal = () =>
-  useGoalWrite(({ id, archived }: { id: string; archived: boolean }) => apiFetch(`/goals/${id}/${archived ? 'archive' : 'unarchive'}`, { method: 'POST', body: {} }));
+  useGoalWrite(({ id, archived }: { id: string; archived: boolean }) => apiFetch(`/goals/${id}/${archived ? 'archive' : 'unarchive'}`, { method: 'POST', body: {}, idempotencyKey: newOperationId() }));
 export const useContribute = () =>
   useGoalWrite(({ periodId, opId, ...body }: ContributionRequest & { periodId: string; opId: string }) =>
     apiFetch(`/goals/periods/${periodId}/contributions`, { method: 'POST', body, idempotencyKey: opId }),

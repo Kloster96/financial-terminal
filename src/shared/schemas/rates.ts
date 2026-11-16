@@ -4,7 +4,10 @@ import { amountSchema, dateSchema } from './movements';
 export const rateTypeSchema = z.enum(['oficial', 'mep']);
 export type RateTypeName = z.infer<typeof rateTypeSchema>;
 
-const rateValue = z.string().regex(/^\d{1,9}(\.\d{1,6})?$/, 'Expected a positive rate');
+const rateValue = z
+  .string()
+  .regex(/^\d{1,9}(\.\d{1,6})?$/, 'Expected a positive rate')
+  .refine((rate) => /[1-9]/.test(rate), 'A rate of zero would break every conversion');
 
 export const manualRateSchema = z.object({
   rateType: rateTypeSchema,

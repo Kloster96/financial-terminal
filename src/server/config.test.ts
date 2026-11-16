@@ -90,13 +90,17 @@ describe('clockFromEnv', () => {
 
   it('starts at FT_CLOCK_START and keeps running from there (E2E with fixed dates)', () => {
     let real = 50_000;
-    const now = clockFromEnv({ FT_CLOCK_START: '2026-07-15T15:00:00.000Z' }, () => real);
+    const now = clockFromEnv({ FT_CLOCK_START: '2026-07-15T15:00:00.000Z', FT_TEST_MODE: '1' }, () => real);
     expect(now().toISOString()).toBe('2026-07-15T15:00:00.000Z');
     real += 2_500;
     expect(now().toISOString()).toBe('2026-07-15T15:00:02.500Z');
   });
 
   it('rejects an invalid start instead of running with a broken clock', () => {
-    expect(() => clockFromEnv({ FT_CLOCK_START: 'mañana' }, () => 0)).toThrow(/FT_CLOCK_START/);
+    expect(() => clockFromEnv({ FT_CLOCK_START: 'mañana', FT_TEST_MODE: '1' }, () => 0)).toThrow(/FT_CLOCK_START/);
+  });
+
+  it('refuses a shifted clock outside test mode: it would close months and years for real', () => {
+    expect(() => clockFromEnv({ FT_CLOCK_START: '2030-01-01T00:00:00Z' }, () => 0)).toThrow(/FT_TEST_MODE/);
   });
 });

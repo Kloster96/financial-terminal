@@ -14,6 +14,7 @@ import type { Database } from '../db/connection';
 import { listCategories } from '../db/repositories/categories';
 import { MOVEMENT_SORTS, type MovementFilters, type MovementSort } from '../db/repositories/ledger';
 import { HttpError, parseBody } from '../http/errors';
+import { rejectFutureDates } from '../http/dates';
 import type { AppEnv } from '../http/session';
 import {
   createAccount,
@@ -66,6 +67,7 @@ export function movementRoutes(db: Database, now: () => Date): Hono<AppEnv> {
 
   routes.post('/accounts', async (c) => {
     const body = await parseBody(c, createAccountSchema);
+    rejectFutureDates(db, now(), body.openingDate);
     return c.json(createAccount(db, idempotencyKey(c), body).result, 201);
   });
 
@@ -86,22 +88,26 @@ export function movementRoutes(db: Database, now: () => Date): Hono<AppEnv> {
   for (const type of ['income', 'expense'] as const) {
     routes.post(`/transactions/${type}`, async (c) => {
       const body = await parseBody(c, incomeExpenseSchema);
+      rejectFutureDates(db, now(), body.bookedOn);
       return c.json(recordIncomeOrExpense(db, idempotencyKey(c), type, body).result, 201);
     });
   }
 
   routes.post('/transactions/transfer', async (c) => {
     const body = await parseBody(c, transferSchema);
+    rejectFutureDates(db, now(), body.bookedOn);
     return c.json(recordTransfer(db, idempotencyKey(c), body).result, 201);
   });
 
   routes.post('/transactions/exchange', async (c) => {
     const body = await parseBody(c, exchangeSchema);
+    rejectFutureDates(db, now(), body.bookedOn);
     return c.json(recordExchange(db, idempotencyKey(c), body).result, 201);
   });
 
   routes.post('/transactions/:id/reverse', async (c) => {
     const body = await parseBody(c, reverseSchema);
+    rejectFutureDates(db, now(), body.bookedOn);
     return c.json(reverseMovement(db, idempotencyKey(c), c.req.param('id'), body).result, 201);
   });
 

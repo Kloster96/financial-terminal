@@ -23,6 +23,7 @@ export const SERVER_ERROR_CODES = [
   'RATES_UNAVAILABLE',
   'ANNUAL_PERIOD_EXISTS',
   'NO_RATE',
+  'FUTURE_DATE',
 ] as const;
 export type ServerErrorCode = (typeof SERVER_ERROR_CODES)[number];
 

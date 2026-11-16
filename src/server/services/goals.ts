@@ -8,6 +8,8 @@ import {
   localDate,
   money,
   planMonthlyRollover,
+  startOfMonth,
+  endOfMonth,
   toLocalDate,
   toMajorString,
   type GoalPeriod,
@@ -117,7 +119,8 @@ export function listGoalDtos(db: Database, now: Date, includeArchived: boolean):
       id: goal.id,
       kind: kindOf(goal),
       name: goal.name,
-      target: toMajorString(goal.target),
+      // The amount the shown progress is measured against: a period keeps its own target (history).
+      target: toMajorString(period ? period.target : goal.target),
       currency: goal.target.currency,
       startsOn: goal.startsOn ?? null,
       endsOn: goal.endsOn ?? null,
@@ -169,11 +172,12 @@ export function createGoal(db: Database, opId: string, input: CreateGoalRequest,
  * new dates must keep every contribution inside the period.
  */
 export function updateGoal(db: Database, id: string, input: UpdateGoalRequest, now: Date): GoalDto {
+  rolloverGoals(db, now); // judge against the real status of the periods, not a stale one
   inTransaction(db, () => {
     const goal = requireGoal(db, id);
     const target = input.target !== undefined ? fromMajor(input.target, goal.target.currency) : undefined;
     if (target) assertPositive(target);
-    const period = goal.module === 'secondary' ? currentPeriod(listPeriods(db, id)) : undefined;
+    let period = goal.module === 'secondary' ? currentPeriod(listPeriods(db, id)) : undefined;
 
     if (goal.recurrence === 'none' && period && (input.startsOn !== undefined || input.endsOn !== undefined)) {
       const start = input.startsOn ? localDate(input.startsOn) : period.periodStart;
@@ -184,7 +188,9 @@ export function updateGoal(db: Database, id: string, input: UpdateGoalRequest, n
         throw new DomainError('DATE_OUT_OF_PERIOD', 'Some contributions would fall outside the new dates');
       }
       updatePeriod(db, period.id, { start, end, status: end < today(db, now) ? 'closed' : 'open' }, now);
+      period = getPeriod(db, period.id); // a new deadline may have reopened (or closed) it
     }
+    // A closed period keeps the amount it was measured with; only an open one takes the new amount.
     if (target && period && period.status === 'open') updatePeriod(db, period.id, { targetMinor: target.amountMinor }, now);
 
     updateGoalRow(
@@ -204,15 +210,31 @@ export function updateGoal(db: Database, id: string, input: UpdateGoalRequest, n
   return listGoalDtos(db, now, true).find((goal) => goal.id === id) as GoalDto;
 }
 
-export function reorderGoals(db: Database, ids: readonly string[], now: Date): void {
-  inTransaction(db, () => ids.forEach((id, index) => updateGoalRow(db, requireGoal(db, id).id, { sortOrder: index }, now)));
+export function reorderGoals(db: Database, opId: string, ids: readonly string[], now: Date) {
+  return runOperation(db, { opId, kind: 'reorder_goals', payload: { ids } }, () => {
+    ids.forEach((id, index) => updateGoalRow(db, requireGoal(db, id).id, { sortOrder: index }, now));
+    return { ok: true };
+  });
 }
 
-export function setGoalArchived(db: Database, id: string, archived: boolean, now: Date): void {
-  inTransaction(db, () => {
-    requireGoal(db, id);
+/**
+ * An archived goal stops generating periods (§8.12). When it comes back, a monthly goal starts again
+ * from the current month instead of inventing the months it was archived.
+ */
+export function setGoalArchived(db: Database, opId: string, id: string, archived: boolean, now: Date) {
+  const result = runOperation(db, { opId, kind: archived ? 'archive_goal' : 'unarchive_goal', payload: { id } }, () => {
+    const goal = requireGoal(db, id);
     updateGoalRow(db, id, { archivedAt: archived ? now.toISOString() : null }, now);
+    if (!archived && goal.recurrence === 'monthly') {
+      const start = startOfMonth(today(db, now));
+      if (!listPeriods(db, id).some((p) => p.periodStart === start)) {
+        insertPeriod(db, { id: newServerId(), goalId: id, periodStart: start, periodEnd: endOfMonth(start), target: goal.target, status: 'open' }, now);
+      }
+    }
+    return { ok: true };
   });
+  rolloverGoals(db, now); // closes the periods left open while archived
+  return result;
 }
 
 function requirePeriod(db: Database, id: string): GoalPeriod {
@@ -222,7 +244,8 @@ function requirePeriod(db: Database, id: string): GoalPeriod {
 }
 
 /** Contributions are allocations toward a goal: they never move money between accounts. */
-export function addContribution(db: Database, opId: string, periodId: string, input: ContributionRequest) {
+export function addContribution(db: Database, opId: string, periodId: string, input: ContributionRequest, now: Date) {
+  rolloverGoals(db, now); // a month that just ended is closed before anything is written to it
   return runOperation(db, { opId, kind: 'goal_contribution', payload: { periodId, ...input } }, () => {
     const period = requirePeriod(db, periodId);
     const contribution = createContribution(period, {
@@ -242,7 +265,8 @@ export function addContribution(db: Database, opId: string, periodId: string, in
   });
 }
 
-export function reverseContribution(db: Database, opId: string, contributionId: string) {
+export function reverseContribution(db: Database, opId: string, contributionId: string, now: Date) {
+  rolloverGoals(db, now);
   return runOperation(db, { opId, kind: 'reverse_contribution', payload: { contributionId } }, () => {
     const original = getContribution(db, contributionId);
     if (!original) throw new HttpError(404, 'NOT_FOUND', `Unknown contribution ${contributionId}`);

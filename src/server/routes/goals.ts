@@ -3,6 +3,7 @@ import { contributionSchema, createGoalSchema, goalBarColorSchema, reorderGoalsS
 import type { Database } from '../db/connection';
 import { setGoalBarColorMode } from '../db/repositories/settings';
 import { parseBody } from '../http/errors';
+import { rejectFutureDates } from '../http/dates';
 import type { AppEnv } from '../http/session';
 import {
   addContribution,
@@ -29,8 +30,7 @@ export function goalRoutes(db: Database, now: () => Date): Hono<AppEnv> {
 
   routes.post('/goals/reorder', async (c) => {
     const { ids } = await parseBody(c, reorderGoalsSchema);
-    reorderGoals(db, ids, now());
-    return c.json({ ok: true });
+    return c.json(reorderGoals(db, key(c.req.header('Idempotency-Key')), ids, now()).result);
   });
 
   routes.patch('/goals/:id', async (c) => {
@@ -40,8 +40,7 @@ export function goalRoutes(db: Database, now: () => Date): Hono<AppEnv> {
 
   for (const [action, archived] of [['archive', true], ['unarchive', false]] as const) {
     routes.post(`/goals/:id/${action}`, (c) => {
-      setGoalArchived(db, c.req.param('id'), archived, now());
-      return c.json({ ok: true });
+      return c.json(setGoalArchived(db, key(c.req.header('Idempotency-Key')), c.req.param('id'), archived, now()).result);
     });
   }
 
@@ -51,11 +50,12 @@ export function goalRoutes(db: Database, now: () => Date): Hono<AppEnv> {
 
   routes.post('/goals/periods/:id/contributions', async (c) => {
     const body = await parseBody(c, contributionSchema);
-    return c.json(addContribution(db, key(c.req.header('Idempotency-Key')), c.req.param('id'), body).result, 201);
+    rejectFutureDates(db, now(), body.contributedOn);
+    return c.json(addContribution(db, key(c.req.header('Idempotency-Key')), c.req.param('id'), body, now()).result, 201);
   });
 
   routes.post('/goals/contributions/:id/reverse', (c) =>
-    c.json(reverseContribution(db, key(c.req.header('Idempotency-Key')), c.req.param('id')).result, 201),
+    c.json(reverseContribution(db, key(c.req.header('Idempotency-Key')), c.req.param('id'), now()).result, 201),
   );
 
   routes.put('/settings/goal-bar-color', async (c) => {

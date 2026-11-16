@@ -114,7 +114,7 @@ describe('CASO 5: a new month', () => {
   it('resets monthly goals and keeps the previous month in the history, idempotently', async () => {
     await createGoal({ kind: 'monthly', name: 'Ahorro', target: '500000' });
     const november = (await byName('Ahorro')).period!.id;
-    await contribute(november, '600000', '2026-11-20');
+    await contribute(november, '600000', '2026-11-10');
 
     now = new Date('2026-12-01T03:30:00Z'); // 00:30 on Dec 1st in Buenos Aires
     client.renewSession(); // two weeks of inactivity expired the previous session, as it should
@@ -154,13 +154,13 @@ describe('editing goals', () => {
     const a = await createGoal({ kind: 'purchase', name: 'A', target: '1' });
     const b = await createGoal({ kind: 'purchase', name: 'B', target: '1' });
     expect((await goals()).map((g) => g.name)).toEqual(['A', 'B']);
-    expect((await client.request('/api/goals/reorder', { method: 'POST', body: { ids: [b, a] } })).status).toBe(200);
+    expect((await client.request('/api/goals/reorder', { method: 'POST', idempotencyKey: client.nextKey(), body: { ids: [b, a] } })).status).toBe(200);
     expect((await goals()).map((g) => g.name)).toEqual(['B', 'A']);
 
-    expect((await client.request(`/api/goals/${a}/archive`, { method: 'POST', body: {} })).status).toBe(200);
+    expect((await client.request(`/api/goals/${a}/archive`, { method: 'POST', idempotencyKey: client.nextKey(), body: {} })).status).toBe(200);
     expect((await goals()).map((g) => g.name)).toEqual(['B']);
     expect((await byName('A')).archived).toBe(true);
-    expect((await client.request(`/api/goals/${a}/unarchive`, { method: 'POST', body: {} })).status).toBe(200);
+    expect((await client.request(`/api/goals/${a}/unarchive`, { method: 'POST', idempotencyKey: client.nextKey(), body: {} })).status).toBe(200);
     expect((await goals()).map((g) => g.name).sort()).toEqual(['A', 'B']);
   });
 
@@ -225,7 +225,7 @@ describe('goal edge cases', () => {
     expect((await client.request(`/api/goals/periods/${ghost}/contributions`)).status).toBe(404);
     expect((await client.request(`/api/goals/contributions/${ghost}/reverse`, { method: 'POST', idempotencyKey: client.nextKey(), body: {} })).status).toBe(404);
     expect((await client.request(`/api/goals/${ghost}/history`)).status).toBe(404);
-    expect((await client.request(`/api/goals/${ghost}/archive`, { method: 'POST', body: {} })).status).toBe(404);
-    expect((await client.request('/api/goals/reorder', { method: 'POST', body: { ids: [ghost] } })).status).toBe(404);
+    expect((await client.request(`/api/goals/${ghost}/archive`, { method: 'POST', idempotencyKey: client.nextKey(), body: {} })).status).toBe(404);
+    expect((await client.request('/api/goals/reorder', { method: 'POST', idempotencyKey: client.nextKey(), body: { ids: [ghost] } })).status).toBe(404);
   });
 });

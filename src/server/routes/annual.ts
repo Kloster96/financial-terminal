@@ -27,14 +27,13 @@ export function annualRoutes(db: Database, now: () => Date): Hono<AppEnv> {
 
   routes.patch('/annual-periods/:year', async (c) => {
     const body = await parseBody(c, updateAnnualPeriodSchema);
-    updateAnnual(db, yearParam(c.req.param('year')), body);
+    updateAnnual(db, yearParam(c.req.param('year')), body, now());
     return c.json({ ok: true });
   });
 
-  routes.post('/annual-periods/:year/close', (c) => {
-    closeAnnual(db, yearParam(c.req.param('year')), now());
-    return c.json({ ok: true });
-  });
+  routes.post('/annual-periods/:year/close', (c) =>
+    c.json(closeAnnual(db, c.req.header('Idempotency-Key') ?? '', yearParam(c.req.param('year')), now()).result),
+  );
 
   return routes;
 }

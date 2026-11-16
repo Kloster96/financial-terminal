@@ -47,7 +47,8 @@ export interface DashboardDto {
   /** The account the patrimony block and the period summary are limited to, if any. */
   scope: { accountId: string; accountName: string } | null;
   patrimony: { total: string; available: string; investments: string; pendingInterest: string; pendingLoans: string };
-  year: { year: number; initialCapital: string; growthAmount: string; growthPercent: string } | null;
+  /** Always in the base currency: past months are not revalued at today's rate. */
+  year: { year: number; currency: string; initialCapital: string; growthAmount: string; growthPercent: string } | null;
   period: { from: string; to: string; income: string; expenses: string; net: string; converted: boolean };
   patrimonialGoals: PatrimonialGoalDto[];
   secondaryGoals: GoalDto[];
