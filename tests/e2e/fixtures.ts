@@ -54,7 +54,7 @@ export const test = base.extend<{ fixedClock: void }, WorkerFixtures>({
       // FT_RATES=off: E2E never depends on the internet; rates are entered by the tests.
       // node itself (not npx), so the SIGINT below reaches the server and no process is left behind.
       const server = spawn(process.execPath, ['--import', 'tsx', 'src/server/main.ts'], {
-        env: { ...process.env, FT_PORT: String(port), FT_DATA_DIR: dataDir, FT_RATES: 'off', ...(clockStart ? { FT_CLOCK_START: clockStart } : {}) },
+        env: { ...process.env, FT_PORT: String(port), FT_DATA_DIR: dataDir, FT_RATES: 'off', ...(clockStart ? { FT_CLOCK_START: clockStart, FT_TEST_MODE: '1' } : {}) },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       server.stdout?.on('data', (chunk: Buffer) => (output += chunk.toString()));
@@ -64,9 +64,12 @@ export const test = base.extend<{ fixedClock: void }, WorkerFixtures>({
         await waitForHealth(url, server, () => output);
         await use({ url });
       } finally {
-        const exited = new Promise((resolve) => server.once('exit', resolve));
-        server.kill('SIGINT');
-        await exited;
+        // A server that died at startup already emitted 'exit': waiting for it again would hang the run.
+        if (server.exitCode === null && server.signalCode === null) {
+          const exited = new Promise((resolve) => server.once('exit', resolve));
+          server.kill('SIGINT');
+          await exited;
+        }
         rmSync(dataDir, { recursive: true, force: true });
       }
     },
