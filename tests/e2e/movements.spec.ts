@@ -1,7 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { ensureSignedIn, hasNoHorizontalScroll, normalized, openPrimary, openSection } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
+test.use({ dataScope: 'movements' });
 
 async function balanceOf(page: Page, account: string) {
   const row = page.getByRole('listitem').filter({ hasText: account });

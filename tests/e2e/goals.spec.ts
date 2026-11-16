@@ -1,7 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { ensureSignedIn, normalized, openPrimary, openSection } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
+test.use({ dataScope: 'goals' });
 
 const card = (page: Page, name: string) => page.getByTestId('goal').filter({ has: page.getByRole('heading', { name, exact: true }) });
 

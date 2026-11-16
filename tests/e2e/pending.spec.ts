@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { ensureSignedIn, normalized, openSection } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
+test.use({ dataScope: 'pending' });
 
 test('loan and pending interest: register, credit, void; the account balance adds up', async ({ page, isMobile }) => {
   await ensureSignedIn(page);

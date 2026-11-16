@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { ensureSignedIn, normalized, openPrimary, openSection } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
+test.use({ dataScope: 'rates' });
 
 // The E2E servers run with FT_RATES=off: no internet, rates are entered by hand.
 test('dollar accounts stay out of the total until there is a rate, then convert with it', async ({ page, isMobile }) => {

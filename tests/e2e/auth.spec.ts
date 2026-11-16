@@ -1,7 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 // Steps build on each other (first run creates the PIN), so the file runs in order.
 test.describe.configure({ mode: 'serial' });
+test.use({ dataScope: 'auth' });
 
 const PIN = '482915';
 
