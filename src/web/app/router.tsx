@@ -1,5 +1,6 @@
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { AccountsPage } from '../features/accounts/AccountsPage';
+import { GoalsPage } from '../features/goals/GoalsPage';
 import { MovementsPage } from '../features/movements/MovementsPage';
 import { PendingPage } from '../features/pending/PendingPage';
 import { SecuritySettings } from '../features/settings/SecuritySettings';
@@ -18,7 +19,7 @@ const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: () => rootRoute, path: '/cuentas', component: AccountsPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/pendientes', component: PendingPage }),
   page('/inversiones', 'Inversiones'),
-  page('/objetivos', 'Objetivos'),
+  createRoute({ getParentRoute: () => rootRoute, path: '/objetivos', component: GoalsPage }),
   page('/proyecciones', 'Proyecciones'),
   page('/historial', 'Historial'),
   page('/reportes', 'Reportes'),
