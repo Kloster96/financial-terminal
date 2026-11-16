@@ -1405,3 +1405,18 @@ Pedido del usuario (ver `docs/user-requirements.md`, pregunta 2). El Inicio tien
 **Exportación** CSV/XLSX de movimientos y saldos, generada en el navegador desde Reportes. El CSV usa punto y coma, coma decimal y BOM (lo que espera Excel en español) y neutraliza celdas que una planilla ejecutaría como fórmula. El XLSX usa `write-excel-file` 4.1.1 (MIT, solo escritura, una dependencia), cargada recién al exportar; se descartó `xlsx` del registro de npm (advisories conocidos en 0.18.5) y `exceljs` (pensada para Node, muchas dependencias). PDF queda para después de v1.
 
 **Seguridad (2026-11-16):** `npm audit` reporta advisories moderados en `hono` ≤ 4.13.15 y `@hono/node-server` ≤ 2.1.5. Los arreglos (4.13.18 y 2.1.8) tienen menos de dos semanas: se actualizan después del 2026-11-26. El único que podía afectarnos (GHSA-h7mg-cq63-vhpq, middleware comodín salteado) queda cubierto por `session-bypass.test.ts`, que prueba que la sesión no se saltea; el resto toca funciones que no usamos.
+
+### 8.19 Simulador (Etapa 10, 2026-11-16)
+
+Spec §10. Proyección **nominal y sin garantía**; sin ajuste por inflación (el usuario dijo que no le interesa, pregunta 8 de la entrevista).
+
+**Motor (`src/core/projections/projection.ts`, puro).**
+- Calendario en días; **un mes = 30 días**, como un plazo fijo a 30 días. Horizonte de 1 a 600 meses.
+- Cada plazo (`termDays`) paga interés simple sobre lo invertido al empezar, con la misma regla que los plazos fijos del core (`calculateSimpleInterest`: capital × TNA × días / 365, redondeado una vez por plazo, half up). Así se modelan las **renovaciones sucesivas**.
+- **Reinversión:** el interés se suma a lo invertido; sin reinversión se acumula aparte y no genera interés.
+- **Aportes mensuales y extraordinarios:** entran al calendario el día de su mes. Lo aportado a mitad de un plazo espera a la renovación siguiente, como con un plazo fijo real. Un aporte del mismo día de una renovación entra en el plazo nuevo.
+- **Resultado:** un punto por mes (capital inicial, aportes, intereses y patrimonio proyectado) y, para cada meta, el primer mes en que se alcanza (o `null` dentro del horizonte).
+
+**Escenarios.** Conservador, optimista y personalizado. Cada uno con su TNA, plazo, reinversión y aportes, siempre visibles. En PC lado a lado; en celular, en pestañas. El simulador corre en el navegador, con el mismo core (sin pedidos al servidor por cada cambio). No se inventan tasas de mercado: el usuario carga las TNA.
+
+**Metas.** Por defecto, las metas patrimoniales del usuario; si no tiene, las del spec ($50M, $60M, $80M, $100M). La lista se puede editar en la pantalla. Capital inicial por defecto: el patrimonio de hoy.
