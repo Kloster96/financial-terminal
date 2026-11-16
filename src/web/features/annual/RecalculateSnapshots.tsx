@@ -1,8 +1,8 @@
 import { CalendarClock } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { newOperationId } from '../../lib/input';
 import { Dialog } from '../../ui/Dialog';
 import { Button, ErrorMessage } from '../../ui/primitives';
+import { useOperationId } from '../../ui/useOperationId';
 import { useAnnualPeriods, useRecalculateSnapshots } from './api';
 
 const monthLabel = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -11,12 +11,13 @@ export const formatMonth = (month: string) => monthLabel.format(new Date(`${mont
 /** Rebuilds the closed months from the ledger, from a chosen month on, after an explicit confirmation. */
 function RecalculateForm({ months, initial, onDone }: { months: string[]; initial: string; onDone: () => void }) {
   const recalculate = useRecalculateSnapshots();
-  const [opId] = useState(newOperationId);
+  const op = useOperationId();
+  const opId = op.id;
   const [fromMonth, setFromMonth] = useState(initial);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    recalculate.mutate({ opId, fromMonth });
+    recalculate.mutate({ opId, fromMonth }, { onError: op.afterError });
   };
 
   if (recalculate.data) {

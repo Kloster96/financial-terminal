@@ -2,9 +2,10 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import type { CurrencyCode } from '../../../core';
 import type { PendingDto } from '../../../shared/schemas/pending';
 import { formatDate, formatMoney } from '../../lib/format';
-import { newOperationId, parseAmountInput, todayLocal } from '../../lib/input';
+import { parseAmountInput, todayLocal } from '../../lib/input';
 import { Dialog } from '../../ui/Dialog';
 import { Button, ErrorMessage, Panel, TextField } from '../../ui/primitives';
+import { useOperationId } from '../../ui/useOperationId';
 import { useAccounts } from '../accounts/api';
 import { usePatrimony, usePending, usePendingAction } from './api';
 
@@ -37,7 +38,8 @@ function AccountSelect({ label, value, onChange }: { label: string; value: strin
 /** One form for both registrations: loans also need the source account. */
 function RegisterForm({ mode, onDone }: { mode: 'loan' | 'interest'; onDone: () => void }) {
   const action = usePendingAction();
-  const [opId] = useState(newOperationId);
+  const op = useOperationId();
+  const opId = op.id;
   const [accountId, setAccountId] = useState('');
   const [amount, setAmount] = useState('');
   const [concept, setConcept] = useState('');
@@ -61,7 +63,7 @@ function RegisterForm({ mode, onDone }: { mode: 'loan' | 'interest'; onDone: () 
       ...(origin.trim() ? { origin: origin.trim() } : {}),
       ...(mode === 'loan' ? { fromAccountId: accountId } : {}),
     };
-    action.mutate({ path: mode === 'loan' ? '/loans' : '/interest', body, opId }, { onSuccess: onDone });
+    action.mutate({ path: mode === 'loan' ? '/loans' : '/interest', body, opId }, { onSuccess: onDone, onError: op.afterError });
   };
 
   return (
@@ -98,14 +100,15 @@ function RegisterForm({ mode, onDone }: { mode: 'loan' | 'interest'; onDone: () 
 
 export function CreditForm({ item, onDone }: { item: PendingDto; onDone: () => void }) {
   const action = usePendingAction();
-  const [opId] = useState(newOperationId);
+  const op = useOperationId();
+  const opId = op.id;
   const [accountId, setAccountId] = useState('');
   const [creditedOn, setCreditedOn] = useState(todayLocal);
   const [problem, setProblem] = useState<string>();
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!accountId) return setProblem('Falta elegir una cuenta.');
-    action.mutate({ path: `/${item.id}/credit`, body: { toAccountId: accountId, creditedOn }, opId }, { onSuccess: onDone });
+    action.mutate({ path: `/${item.id}/credit`, body: { toAccountId: accountId, creditedOn }, opId }, { onSuccess: onDone, onError: op.afterError });
   };
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
@@ -130,7 +133,8 @@ export function CreditForm({ item, onDone }: { item: PendingDto; onDone: () => v
 
 function VoidConfirm({ item, onDone }: { item: PendingDto; onDone: () => void }) {
   const action = usePendingAction();
-  const [opId] = useState(newOperationId);
+  const op = useOperationId();
+  const opId = op.id;
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm">
@@ -144,7 +148,7 @@ function VoidConfirm({ item, onDone }: { item: PendingDto; onDone: () => void })
         <Button
           variant="danger"
           disabled={action.isPending}
-          onClick={() => action.mutate({ path: `/${item.id}/void`, body: { bookedOn: todayLocal() }, opId }, { onSuccess: onDone })}
+          onClick={() => action.mutate({ path: `/${item.id}/void`, body: { bookedOn: todayLocal() }, opId }, { onSuccess: onDone, onError: op.afterError })}
         >
           Confirmar anulación
         </Button>

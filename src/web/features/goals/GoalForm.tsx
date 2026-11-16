@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { GOAL_COLOR_KEYS, GOAL_ICON_KEYS, type GoalColorKey, type GoalIconKey } from '../../../shared/goals';
 import type { GoalDto, GoalKind } from '../../../shared/schemas/goals';
-import { newOperationId, parseAmountInput } from '../../lib/input';
+import { parseAmountInput } from '../../lib/input';
 import { GOAL_ICONS } from '../../ui/goal-icons';
 import { Button, ErrorMessage, TextField } from '../../ui/primitives';
+import { useOperationId } from '../../ui/useOperationId';
 import { GOAL_COLORS } from '../../ui/tokens/colors';
 import { useCreateGoal, useUpdateGoal } from './api';
 import { COLOR_LABELS, ICON_LABELS, KIND_LABELS } from './labels';
@@ -21,7 +22,8 @@ function OptionChip({ name, checked, onChange, children, label }: { name: string
 export function GoalForm({ goal, onDone }: { goal?: GoalDto; onDone: () => void }) {
   const create = useCreateGoal();
   const update = useUpdateGoal();
-  const [opId] = useState(newOperationId);
+  const op = useOperationId();
+  const opId = op.id;
   const [kind, setKind] = useState<GoalKind>(goal?.kind ?? 'monthly');
   const [name, setName] = useState(goal?.name ?? '');
   const [target, setTarget] = useState(goal?.target ?? '');
@@ -49,7 +51,7 @@ export function GoalForm({ goal, onDone }: { goal?: GoalDto; onDone: () => void 
           icon,
           ...(dated ? { startsOn: startsOn || null, endsOn: endsOn || null } : {}),
         },
-        { onSuccess: onDone },
+        { onSuccess: onDone, onError: op.afterError },
       );
     } else {
       create.mutate(
@@ -63,7 +65,7 @@ export function GoalForm({ goal, onDone }: { goal?: GoalDto; onDone: () => void 
           ...(dated && startsOn ? { startsOn } : {}),
           ...(dated && endsOn ? { endsOn } : {}),
         },
-        { onSuccess: onDone },
+        { onSuccess: onDone, onError: op.afterError },
       );
     }
   };

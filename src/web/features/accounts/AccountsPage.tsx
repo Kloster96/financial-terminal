@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import type { CurrencyCode } from '../../../core';
 import { formatMoney } from '../../lib/format';
-import { newOperationId, parseAmountInput, todayLocal } from '../../lib/input';
+import { parseAmountInput, todayLocal } from '../../lib/input';
 import { Button, ErrorMessage, Panel, TextField } from '../../ui/primitives';
+import { useOperationId } from '../../ui/useOperationId';
 import { PatrimonyTotal } from '../rates/RateWidgets';
 import { useAccounts, useCreateAccount, useUpdateAccount } from './api';
 
 function CreateAccountForm() {
   const create = useCreateAccount();
   // One operation id per submission attempt; kept on failure so a retry cannot create twice.
-  const [opId, setOpId] = useState(newOperationId);
+  const op = useOperationId();
+  const opId = op.id;
   const [name, setName] = useState('');
   const [institution, setInstitution] = useState('');
   const [opening, setOpening] = useState('');
@@ -33,11 +35,12 @@ function CreateAccountForm() {
       },
       {
         onSuccess: () => {
-          setOpId(newOperationId());
+          op.renew();
           setName('');
           setInstitution('');
           setOpening('');
         },
+        onError: op.afterError,
       },
     );
   };

@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from '@tanstack/react-router';
 import { formatMoney } from '../../lib/format';
-import { newOperationId, parseAmountInput, todayLocal } from '../../lib/input';
+import { parseAmountInput, todayLocal } from '../../lib/input';
 import { Button, ErrorMessage, TextField } from '../../ui/primitives';
+import { useOperationId } from '../../ui/useOperationId';
 import { useAccounts } from '../accounts/api';
 import { useCategories, useCreateCategory, useRecordMovement } from './api';
 
@@ -39,9 +40,10 @@ export function MovementForm({ onDone }: { onDone: () => void }) {
   const createCategory = useCreateCategory();
   const active = (accounts.data?.accounts ?? []).filter((a) => !a.archived);
 
-  // Ids are fixed for this form instance: retrying after a network error never duplicates.
-  const [opId] = useState(newOperationId);
-  const [categoryOpId] = useState(newOperationId);
+  // Kept across network retries (never duplicates), renewed after a rejection (useOperationId).
+  const op = useOperationId();
+  const categoryOp = useOperationId();
+  const opId = op.id;
   const [kind, setKind] = useState<Kind>('expense');
   const [accountId, setAccountId] = useState('');
   const [toAccountId, setToAccountId] = useState('');
@@ -65,6 +67,8 @@ export function MovementForm({ onDone }: { onDone: () => void }) {
   }
 
   const selectedAccount = accountId || active[0]?.id || '';
+  const currencyOf = (id: string) => active.find((a) => a.id === id)?.currency;
+  const withCurrency = (label: string, id: string) => (currencyOf(id) ? `${label} (${currencyOf(id)})` : label);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -91,13 +95,23 @@ export function MovementForm({ onDone }: { onDone: () => void }) {
         const name = category.trim();
         if (name) {
           const existing = categories.data?.categories.find((c) => c.name.toLowerCase() === name.toLowerCase());
-          categoryId = existing?.id ?? (await createCategory.mutateAsync({ opId: categoryOpId, name, direction: kind })).id;
+          if (!existing) {
+            try {
+              categoryId = (await createCategory.mutateAsync({ opId: categoryOp.id, name, direction: kind })).id;
+            } catch (error) {
+              categoryOp.afterError(error);
+              throw error;
+            }
+          } else {
+            categoryId = existing.id;
+          }
         }
         await record.mutateAsync({ kind, opId, body: { ...common, accountId: selectedAccount, ...(categoryId ? { categoryId } : {}) } });
       }
       onDone();
-    } catch {
-      // The error is shown from the mutation state below.
+    } catch (error) {
+      // The error is shown from the mutation state below; a rejected movement needs a new key to be resubmitted.
+      if (!createCategory.isError) op.afterError(error);
     }
   };
 
@@ -126,8 +140,8 @@ export function MovementForm({ onDone }: { onDone: () => void }) {
       )}
       {kind === 'exchange' ? (
         <>
-          <TextField label="Importe que sale" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
-          <TextField label="Importe que entra" inputMode="decimal" value={toAmount} onChange={(e) => setToAmount(e.target.value)} placeholder="0,00" />
+          <TextField label={withCurrency('Importe que sale', selectedAccount)} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
+          <TextField label={withCurrency('Importe que entra', toAccountId)} inputMode="decimal" value={toAmount} onChange={(e) => setToAmount(e.target.value)} placeholder="0,00" />
           {(() => {
             const from = active.find((a) => a.id === selectedAccount);
             const to = active.find((a) => a.id === toAccountId);
@@ -136,7 +150,7 @@ export function MovementForm({ onDone }: { onDone: () => void }) {
           })()}
         </>
       ) : (
-        <TextField label="Importe" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
+        <TextField label={withCurrency('Importe', selectedAccount)} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
       )}
       <TextField label="Fecha" type="date" value={bookedOn} onChange={(e) => setBookedOn(e.target.value)} />
       <TextField label="Descripción" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={280} />

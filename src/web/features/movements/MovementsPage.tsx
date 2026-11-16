@@ -2,9 +2,10 @@ import { useState } from 'react';
 import type { CurrencyCode } from '../../../core';
 import type { MovementDto } from '../../../shared/schemas/movements';
 import { formatMoney } from '../../lib/format';
-import { newOperationId, todayLocal } from '../../lib/input';
+import { todayLocal } from '../../lib/input';
 import { Dialog } from '../../ui/Dialog';
 import { Button, ErrorMessage, Panel } from '../../ui/primitives';
+import { useOperationId } from '../../ui/useOperationId';
 import { useMediaQuery, WIDE_LAYOUT } from '../../ui/useMediaQuery';
 import { useAccounts } from '../accounts/api';
 import { useMovements, useReverseMovement, type MovementFilters } from './api';
@@ -14,7 +15,8 @@ import { MovementsByDate, MovementsTable, type Sort } from './MovementViews';
 
 function ReverseDialog({ movement, onClose }: { movement: MovementDto | null; onClose: () => void }) {
   const reverse = useReverseMovement();
-  const [opId, setOpId] = useState(newOperationId);
+  const op = useOperationId();
+  const opId = op.id;
   return (
     <Dialog open={movement !== null} title="Revertir movimiento" onClose={onClose}>
       {movement && (
@@ -36,9 +38,10 @@ function ReverseDialog({ movement, onClose }: { movement: MovementDto | null; on
                   { id: movement.id, opId, body: { bookedOn: todayLocal() } },
                   {
                     onSuccess: () => {
-                      setOpId(newOperationId());
+                      op.renew();
                       onClose();
                     },
+                    onError: op.afterError,
                   },
                 )
               }

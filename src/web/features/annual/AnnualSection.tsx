@@ -2,9 +2,10 @@ import { useState, type FormEvent } from 'react';
 import type { CurrencyCode } from '../../../core';
 import type { AnnualPeriodDto } from '../../../shared/schemas/annual';
 import { formatMoney, formatPercent, toAmountInput } from '../../lib/format';
-import { newOperationId, parseAmountInput, todayLocal } from '../../lib/input';
+import { parseAmountInput, todayLocal } from '../../lib/input';
 import { Dialog } from '../../ui/Dialog';
 import { Button, ErrorMessage, TextField } from '../../ui/primitives';
+import { useOperationId } from '../../ui/useOperationId';
 import { STATUS_COLORS } from '../../ui/tokens/colors';
 import { ProgressBar } from '../goals/GoalCard';
 import { annualPoints, AnnualChart } from './AnnualChart';
@@ -17,7 +18,8 @@ const PERCENT = /^-?\d{1,6}(?:[.,]\d{1,4})?$/;
 function AnnualForm({ year, suggested, period, onDone }: { year: number; suggested?: string; period?: AnnualPeriodDto; onDone: () => void }) {
   const create = useCreateAnnualPeriod();
   const update = useUpdateAnnualPeriod();
-  const [opId] = useState(newOperationId);
+  const op = useOperationId();
+  const opId = op.id;
   const [capital, setCapital] = useState(() => toAmountInput(period?.initialCapital ?? suggested ?? '0'));
   const [percent, setPercent] = useState(period?.targetGrowthPercent.replace('.', ',') ?? '50');
   const [problem, setProblem] = useState<string>();
@@ -29,8 +31,8 @@ function AnnualForm({ year, suggested, period, onDone }: { year: number; suggest
     if (!PERCENT.test(percent.trim())) return setProblem('El objetivo tiene que ser un porcentaje, por ejemplo 50.');
     setProblem(undefined);
     const targetGrowthPercent = percent.trim().replace(',', '.');
-    if (period) update.mutate({ year: period.year, initialCapital: amount, targetGrowthPercent }, { onSuccess: onDone });
-    else create.mutate({ opId, year, initialCapital: amount, targetGrowthPercent }, { onSuccess: onDone });
+    if (period) update.mutate({ year: period.year, initialCapital: amount, targetGrowthPercent }, { onSuccess: onDone, onError: op.afterError });
+    else create.mutate({ opId, year, initialCapital: amount, targetGrowthPercent }, { onSuccess: onDone, onError: op.afterError });
   };
 
   return (
