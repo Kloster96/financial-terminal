@@ -1354,7 +1354,7 @@ Ver `docs/user-requirements.md`. El usuario no usa inversiones y necesita pesos 
 |-------|-----------|--------|
 | 7 | Pesos y dólares (ADR 0017): cuentas en USD, cotización oficial y MEP diaria (dolarapi.com) con carga manual y aviso de desactualización, compra/venta de dólares, patrimonio convertido que muestra la cotización usada | ✅ |
 | 8 | Objetivos: tres tipos, con o sin fecha, editables, color e ícono, cierre mensual; período anual (Módulo 03, ver §8.17) | ✅ |
-| 9 | Inicio con los 3 módulos, filtros y acciones rápidas, exportación CSV/XLSX | |
+| 9 | Inicio con los 3 módulos, filtros y acciones rápidas, exportación CSV/XLSX (ver §8.18) | ✅ |
 | 10 | Simulador: interés compuesto, reinversión, aportes, tiempo hasta la meta, escenarios | |
 
 El 2026-11-16 el usuario volvió al orden original: primero el Inicio y después el simulador (que sigue dentro de v1).
@@ -1396,4 +1396,6 @@ Pedido del usuario (ver `docs/user-requirements.md`, pregunta 2). El Inicio tien
 
 **API.** `GET /dashboard?currency=&from=&to=&accountId=` devuelve todo ya calculado y convertido; `PUT /settings/home-modules`.
 
-**Exportación** CSV/XLSX de movimientos y saldos, generada en el navegador.
+**Exportación** CSV/XLSX de movimientos y saldos, generada en el navegador desde Reportes. El CSV usa punto y coma, coma decimal y BOM (lo que espera Excel en español) y neutraliza celdas que una planilla ejecutaría como fórmula. El XLSX usa `write-excel-file` 4.1.1 (MIT, solo escritura, una dependencia), cargada recién al exportar; se descartó `xlsx` del registro de npm (advisories conocidos en 0.18.5) y `exceljs` (pensada para Node, muchas dependencias). PDF queda para después de v1.
+
+**Seguridad (2026-11-16):** `npm audit` reporta advisories moderados en `hono` ≤ 4.13.15 y `@hono/node-server` ≤ 2.1.5. Los arreglos (4.13.18 y 2.1.8) tienen menos de dos semanas: se actualizan después del 2026-11-26. El único que podía afectarnos (GHSA-h7mg-cq63-vhpq, middleware comodín salteado) queda cubierto por `session-bypass.test.ts`, que prueba que la sesión no se saltea; el resto toca funciones que no usamos.
