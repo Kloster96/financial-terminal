@@ -6,13 +6,17 @@ import { formatDate } from '../../lib/format';
 export interface AmountCell {
   amount: string;
 }
-export type Cell = string | AmountCell;
+/** A calendar date (YYYY-MM-DD): a real date in Excel, dd/mm/yyyy in the CSV. */
+export interface DateCell {
+  date: string;
+}
+export type Cell = string | AmountCell | DateCell;
 export interface Table {
   columns: { title: string; width: number }[];
   rows: Cell[][];
 }
 
-const isAmount = (cell: Cell): cell is AmountCell => typeof cell !== 'string';
+const isAmount = (cell: Cell): cell is AmountCell => typeof cell !== 'string' && 'amount' in cell;
 
 /** "1234.50" → "1234,50": what Excel in Spanish reads as a number. */
 export const csvAmount = (amount: string): string => amount.replace('.', ',');
@@ -43,7 +47,7 @@ export function movementTable(movements: readonly MovementDto[]): Table {
       { title: 'Moneda recibida', width: 10 },
     ],
     rows: movements.map((m) => [
-      formatDate(m.bookedOn),
+      { date: m.bookedOn },
       TYPE_LABELS[m.type] ?? m.type,
       m.description,
       m.category ?? '',
@@ -86,7 +90,8 @@ export function withHeader(table: Table, now: Date): Cell[][] {
   return [['Financial Terminal'], ['Generado', stamp], ['Moneda', 'La de cada fila'], [], table.columns.map((c) => c.title), ...table.rows];
 }
 
-export const csvRows = (rows: Cell[][]): string[][] => rows.map((row) => row.map((cell) => (isAmount(cell) ? csvAmount(cell.amount) : cell)));
+export const csvRows = (rows: Cell[][]): string[][] =>
+  rows.map((row) => row.map((cell) => (typeof cell === 'string' ? cell : isAmount(cell) ? csvAmount(cell.amount) : formatDate(cell.date))));
 
 /** Saves a file from the browser (works on PC and phones). */
 export function download(blob: Blob, fileName: string): void {
@@ -97,5 +102,6 @@ export function download(blob: Blob, fileName: string): void {
   document.body.append(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // iOS Safari asks before saving; revoking too soon makes the download fail.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

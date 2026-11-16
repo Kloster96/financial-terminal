@@ -25,7 +25,7 @@ export function PhoneAccessSettings() {
           Estado: <span className={status?.lanEnabled ? 'text-green' : 'text-fg'}>{status?.lanEnabled ? 'Activado' : 'Desactivado'}</span>
         </p>
 
-        {pendingRestart && <p className="text-yellow">Para aplicarlo, hay que cerrar y volver a abrir Financial Terminal.</p>}
+        {pendingRestart && <p className="font-semibold text-fg">Para aplicarlo, hay que cerrar y volver a abrir Financial Terminal.</p>}
 
         {status?.listening === 'lan' && phoneUrls.length > 0 && (
           <div className="flex flex-col gap-1">
@@ -39,7 +39,7 @@ export function PhoneAccessSettings() {
         )}
 
         {status?.lanEnabled && status.listening === 'lan' && phoneUrls.length === 0 && (
-          <p className="text-yellow">No se encontró una red WiFi o cableada en esta PC.</p>
+          <p className="font-semibold text-fg">No se encontró una red WiFi o cableada en esta PC.</p>
         )}
 
         <p className="text-xs text-muted">

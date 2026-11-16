@@ -51,7 +51,7 @@ describe('tables', () => {
       'Recibido',
       'Moneda recibida',
     ]);
-    expect(table.rows[0]).toEqual(['08/11/2026', 'Egreso', 'Super; "Coto"', 'Comida', 'Galicia', '', { amount: '250000.00' }, 'ARS', { amount: '-250000.00' }, '', '']);
+    expect(table.rows[0]).toEqual([{ date: '2026-11-08' }, 'Egreso', 'Super; "Coto"', 'Comida', 'Galicia', '', { amount: '250000.00' }, 'ARS', { amount: '-250000.00' }, '', '']);
     expect(table.rows[1]?.slice(9)).toEqual([{ amount: '100.00' }, 'USD']);
   });
 
@@ -64,5 +64,15 @@ describe('tables', () => {
     const rows = withHeader(balanceTable([]), new Date('2026-11-15T15:00:00Z'));
     expect(rows.slice(0, 3)).toEqual([['Financial Terminal'], ['Generado', '15/11/2026 12:00'], ['Moneda', 'La de cada fila']]);
     expect(rows[4]).toEqual(['Cuenta', 'Institución', 'Moneda', 'Saldo']);
+  });
+});
+
+describe('dates', () => {
+  it('stay real dates for Excel and read dd/mm/yyyy in the CSV', async () => {
+    const { csvRows } = await import('./export');
+    const { toSheetData } = await import('./xlsx');
+    const table = movementTable([movement({})]);
+    expect(csvRows(table.rows)[0]?.[0]).toBe('08/11/2026');
+    expect(toSheetData(table.rows, -1)[0]?.[0]).toEqual({ value: new Date('2026-11-08T00:00:00Z'), type: Date, format: 'dd/mm/yyyy' });
   });
 });

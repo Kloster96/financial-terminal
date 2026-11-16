@@ -22,7 +22,7 @@ export function ProgressBar({ progress, color, mode, label }: { progress: GoalPr
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}
-      aria-valuemax={100}
+      aria-valuemax={Math.max(100, Number(progress.percent))}
       aria-valuenow={Number(progress.percent)}
       aria-valuetext={`${formatPercent(progress.percent)}, ${statusLabel(progress)}`}
       data-band={progress.band}
@@ -67,11 +67,14 @@ export function GoalCard({
   colorMode,
   onMoveUp,
   onMoveDown,
+  reordering = false,
 }: {
   goal: GoalDto;
   colorMode: BarColorMode;
   onMoveUp?: (() => void) | undefined;
   onMoveDown?: (() => void) | undefined;
+  /** While a new order is saved, a second click would be computed from the old one. */
+  reordering?: boolean;
 }) {
   const archive = useArchiveGoal();
   const [panel, setPanel] = useState<Panel>(null);
@@ -99,12 +102,12 @@ export function GoalCard({
         </div>
         <div className="flex gap-1">
           {onMoveUp && (
-            <Button variant="secondary" className="min-h-9 px-2" aria-label={`Subir ${goal.name}`} onClick={onMoveUp}>
+            <Button variant="secondary" className="min-h-9 px-2" aria-label={`Subir ${goal.name}`} disabled={reordering} onClick={onMoveUp}>
               <ArrowUp aria-hidden className="size-4" />
             </Button>
           )}
           {onMoveDown && (
-            <Button variant="secondary" className="min-h-9 px-2" aria-label={`Bajar ${goal.name}`} onClick={onMoveDown}>
+            <Button variant="secondary" className="min-h-9 px-2" aria-label={`Bajar ${goal.name}`} disabled={reordering} onClick={onMoveDown}>
               <ArrowDown aria-hidden className="size-4" />
             </Button>
           )}

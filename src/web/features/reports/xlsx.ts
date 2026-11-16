@@ -10,7 +10,10 @@ export function toSheetData(rows: Cell[][], titleRow: number): SheetData {
     row.map((cell) =>
       typeof cell === 'string'
         ? { value: cell, type: String, ...(index === titleRow ? { fontWeight: 'bold' as const } : {}) }
-        : { value: Number(cell.amount), type: Number, format: '#,##0.00' },
+        : 'amount' in cell
+          ? { value: Number(cell.amount), type: Number, format: '#,##0.00' }
+          : // Midnight UTC: Excel shows the calendar day as stored, with no time zone shift.
+            { value: new Date(`${cell.date}T00:00:00Z`), type: Date, format: 'dd/mm/yyyy' },
     ),
   );
 }

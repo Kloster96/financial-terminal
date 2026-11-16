@@ -29,7 +29,7 @@ function SegmentedBar({ goal, currency }: { goal: PatrimonialGoalDto; currency: 
         role="progressbar"
         aria-label={`Progreso de ${goal.name}`}
         aria-valuemin={0}
-        aria-valuemax={100}
+        aria-valuemax={Math.max(100, Number(goal.progress.percent))}
         aria-valuenow={Number(goal.progress.percent)}
         aria-valuetext={`${formatPercent(goal.progress.percent)}, ${statusLabel(goal.progress)}`}
         data-band={goal.progress.band}
@@ -130,8 +130,10 @@ function SecondaryModule({ data, currency, onContribute }: { data: DashboardDto;
   );
 }
 
-function AnnualModule({ data, currency }: { data: DashboardDto; currency: CurrencyCode }) {
+function AnnualModule({ data, currency: view }: { data: DashboardDto; currency: CurrencyCode }) {
   const period = data.annual;
+  // The year stays in its own currency (pesos): past months are not revalued at today's rate.
+  const currency = (period?.currency ?? view) as CurrencyCode;
   if (!period) {
     return (
       <Empty>
@@ -155,7 +157,10 @@ function AnnualModule({ data, currency }: { data: DashboardDto; currency: Curren
         ))}
       </dl>
       <ProgressBar progress={period.progress} color={STATUS_COLORS[period.progress.band]} mode="status" label={`Avance hacia el objetivo de ${period.year}`} />
-      <p className="text-xs text-muted">Crecimiento nominal, no ajustado por inflación, contra el capital inicial del año.</p>
+      <p className="text-xs text-muted">
+        Crecimiento nominal, no ajustado por inflación, contra el capital inicial del año.
+        {currency !== view && " Se muestra en pesos: convertir los meses pasados con la cotización de hoy daría un crecimiento en dólares engañoso."}
+      </p>
       <AnnualChart period={period} today={todayLocal()} />
     </div>
   );

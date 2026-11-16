@@ -30,6 +30,7 @@ function GoalSection({ title, goals, colorMode }: { title: string; goals: GoalDt
             colorMode={colorMode}
             onMoveUp={index > 0 ? () => move(index, -1) : undefined}
             onMoveDown={index >= 0 && index < active.length - 1 ? () => move(index, 1) : undefined}
+            reordering={reorder.isPending}
           />
         );
       })}

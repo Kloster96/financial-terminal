@@ -32,7 +32,13 @@ export function RateSelector() {
         <option value="mep">Dólar MEP</option>
         <option value="oficial">Dólar oficial</option>
       </select>
-      <span className={`hidden sm:inline ${rate?.stale ? 'text-yellow' : ''}`}>
+      {saved.error && (
+        <span role="alert" className="text-red">
+          {saved.error.message}
+        </span>
+      )}
+      {/* Status colors are reserved for progress bars (ADR 0016): staleness is said in words. */}
+      <span className={`hidden sm:inline ${rate?.stale ? 'font-semibold text-fg' : ''}`}>
         {rate ? `${formatMoney(rate.buy, 'ARS')} · ${formatDate(rate.date)}${rate.stale ? ' (desactualizada)' : ''}` : 'Sin cotización'}
       </span>
     </label>
@@ -52,12 +58,12 @@ export function PatrimonyTotal() {
             {formatMoney(data.total, 'ARS')}
           </p>
           {data.rate && (
-            <p className={`text-xs ${data.rate.stale ? 'text-yellow' : 'text-muted'}`}>
+            <p className={`text-xs ${data.rate.stale ? 'font-semibold text-fg' : 'text-muted'}`}>
               Dólares convertidos con {rateText(data.rate.type, data.rate)} (compra){data.rate.stale ? '. La cotización está desactualizada.' : ''}
             </p>
           )}
           {data.excludedCurrencies.includes('USD') && (
-            <p className="text-xs text-yellow">
+            <p className="text-xs font-semibold text-fg">
               Los dólares no están incluidos en el total: todavía no hay cotización. Se puede cargar en Configuración.
             </p>
           )}
@@ -70,7 +76,7 @@ export function PatrimonyTotal() {
 function RateLine({ type, rate }: { type: RateTypeName; rate: RateDto | null }) {
   if (!rate) return <p className="text-sm text-muted">{RATE_LABELS[type]}: sin cotización guardada.</p>;
   return (
-    <p className={`text-sm ${rate.stale ? 'text-yellow' : ''}`}>
+    <p className={`text-sm ${rate.stale ? 'font-semibold' : ''}`}>
       {RATE_LABELS[type]}: compra {formatMoney(rate.buy, 'ARS')}
       {rate.sell && ` · venta ${formatMoney(rate.sell, 'ARS')}`} · {formatDate(rate.date)} ({rate.source === 'api' ? 'automática' : 'manual'})
       {rate.stale && ' · desactualizada'}
