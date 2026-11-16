@@ -16,3 +16,4 @@ export * from './fixed-deposits/interest';
 export * from './fixed-deposits/fixed-deposit';
 export * from './annual/annual-growth';
 export * from './projections/projection';
+export * from './projections/views';
