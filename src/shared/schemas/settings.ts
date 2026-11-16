@@ -1,3 +1,4 @@
+import type { HomeModule } from './home';
 import { z } from 'zod';
 
 export const lanSettingSchema = z.object({ enabled: z.boolean() });
@@ -15,6 +16,7 @@ export interface AppSettings {
   sessionIdleMinutes: number;
   lanEnabled: boolean;
   goalBarColorMode: 'status' | 'goal';
+  homeModules: HomeModule[];
 }
 
 export interface NetworkStatus {

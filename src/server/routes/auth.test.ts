@@ -243,7 +243,16 @@ describe('sessions on protected routes', () => {
 describe('session idle setting', () => {
   it('reads and changes the idle timeout among the allowed options only', async () => {
     const cookie = await setUp();
-    expect(await (await request('/api/settings', { cookie })).json()).toEqual({ sessionIdleMinutes: 30, lanEnabled: false, goalBarColorMode: 'status' });
+    expect(await (await request('/api/settings', { cookie })).json()).toEqual({
+      sessionIdleMinutes: 30,
+      lanEnabled: false,
+      goalBarColorMode: 'status',
+      homeModules: [
+        { key: 'patrimonial', visible: true },
+        { key: 'secondary', visible: true },
+        { key: 'annual', visible: true },
+      ],
+    });
 
     const changed = await request('/api/settings/session-idle', { method: 'PUT', cookie, body: { minutes: 120 } });
     expect(await changed.json()).toEqual({ sessionIdleMinutes: 120 });
