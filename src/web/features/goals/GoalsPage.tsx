@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { GoalDto } from '../../../shared/schemas/goals';
 import { Dialog } from '../../ui/Dialog';
+import { useSavedValue } from '../../ui/useSavedValue';
 import { AnnualSection } from '../annual/AnnualSection';
 import { Button, ErrorMessage, Panel } from '../../ui/primitives';
 import { useGoalBarColor, useGoals, useReorderGoals, useSettings } from './api';
@@ -73,26 +74,20 @@ export function GoalsPage() {
 export function GoalSettings() {
   const settings = useSettings();
   const update = useGoalBarColor();
-  // Set synchronously in onChange: mutation state arrives a tick later, and until then React would snap the box back.
-  const [saving, setSaving] = useState<'status' | 'goal'>();
-  const mode = saving ?? settings.data?.goalBarColorMode;
+  const mode = useSavedValue(settings.data?.goalBarColorMode, (next) => update.mutateAsync(next as 'status' | 'goal'));
   return (
     <Panel title="Metas">
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
-          checked={mode === 'goal'}
-          disabled={!settings.data || saving !== undefined}
-          onChange={(e) => {
-            const next = e.target.checked ? 'goal' : 'status';
-            setSaving(next);
-            update.mutate(next, { onSettled: () => setSaving(undefined) });
-          }}
+          checked={mode.value === 'goal'}
+          disabled={!settings.data || mode.saving}
+          onChange={(e) => mode.set(e.target.checked ? 'goal' : 'status')}
         />
         Usar el color de cada meta en su barra de progreso
       </label>
       <p className="mt-2 text-xs text-muted">El estado (en camino, cumplida, superada) siempre se muestra en texto.</p>
-      <ErrorMessage message={update.error?.message} />
+      <ErrorMessage message={mode.error?.message} />
     </Panel>
   );
 }

@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { SESSION_IDLE_OPTIONS, type AppSettings, type SessionIdleMinutes } from '../../../shared/schemas/settings';
 import { apiFetch } from '../../api/client';
 import { Button, ErrorMessage, Panel, TextField } from '../../ui/primitives';
+import { useSavedValue } from '../../ui/useSavedValue';
 import { useChangeCredential, useLogout } from '../auth/api';
 import { credentialProblem, type CredentialKind } from '../auth/credential-rules';
 import { GoalSettings } from '../goals/GoalsPage';
@@ -21,6 +22,7 @@ function IdleTimeoutSetting() {
     mutationFn: (minutes: SessionIdleMinutes) => apiFetch('/settings/session-idle', { method: 'PUT', body: { minutes } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: settingsKey }),
   });
+  const minutes = useSavedValue<SessionIdleMinutes>((settings.data?.sessionIdleMinutes ?? 30) as SessionIdleMinutes, (next) => update.mutateAsync(next));
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -30,9 +32,9 @@ function IdleTimeoutSetting() {
       <select
         id="idle-timeout"
         className="min-h-11 rounded-md border border-line bg-bg px-3 text-fg"
-        value={settings.data?.sessionIdleMinutes ?? 30}
-        disabled={!settings.data || update.isPending}
-        onChange={(e) => update.mutate(Number(e.target.value) as SessionIdleMinutes)}
+        value={minutes.value}
+        disabled={!settings.data || minutes.saving}
+        onChange={(e) => minutes.set(Number(e.target.value) as SessionIdleMinutes)}
       >
         {SESSION_IDLE_OPTIONS.map((minutes) => (
           <option key={minutes} value={minutes}>
@@ -40,7 +42,7 @@ function IdleTimeoutSetting() {
           </option>
         ))}
       </select>
-      <ErrorMessage message={settings.error?.message ?? update.error?.message} />
+      <ErrorMessage message={settings.error?.message ?? minutes.error?.message} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import type { RateDto, RateTypeName } from '../../../shared/schemas/rates';
 import { formatDate, formatMoney } from '../../lib/format';
 import { parseAmountInput, todayLocal } from '../../lib/input';
 import { Button, ErrorMessage, Panel, TextField } from '../../ui/primitives';
+import { useSavedValue } from '../../ui/useSavedValue';
 import { usePatrimony } from '../pending/api';
 import { useDisplayRateType, useManualRate, useRates, useRefreshRates } from './api';
 
@@ -14,8 +15,9 @@ export const rateText = (type: RateTypeName, rate: RateDto) => `${RATE_LABELS[ty
 export function RateSelector() {
   const rates = useRates();
   const choose = useDisplayRateType();
+  const saved = useSavedValue<RateTypeName>(rates.data?.displayRateType ?? 'mep', (next) => choose.mutateAsync(next));
   if (!rates.data) return null;
-  const type = rates.data.displayRateType;
+  const type = saved.value;
   const rate = rates.data[type];
   return (
     <label className="flex items-center gap-2 text-xs text-muted">
@@ -23,7 +25,8 @@ export function RateSelector() {
       <select
         className="rounded border border-line bg-bg px-2 py-1 text-xs text-fg"
         value={type}
-        onChange={(e) => choose.mutate(e.target.value as RateTypeName)}
+        disabled={saved.saving}
+        onChange={(e) => saved.set(e.target.value as RateTypeName)}
         aria-label="Cotización usada para los totales"
       >
         <option value="mep">Dólar MEP</option>
