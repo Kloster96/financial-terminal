@@ -1,3 +1,4 @@
+import type { HomeModule } from '../../../shared/schemas/home';
 import type { Database } from '../connection';
 
 export interface Settings {
@@ -48,4 +49,13 @@ export function setDisplayRateType(db: Database, rateType: 'oficial' | 'mep', no
 
 export function setGoalBarColorMode(db: Database, mode: 'status' | 'goal', now: Date): void {
   db.prepare('UPDATE app_settings SET goal_bar_color_mode = ?, updated_at = ? WHERE id = 1').run(mode, now.toISOString());
+}
+
+/** Order and visibility of the home modules; the migration's CHECK keeps it a JSON array. */
+export function homeModules(db: Database): HomeModule[] {
+  return JSON.parse((db.prepare('SELECT home_modules FROM app_settings WHERE id = 1').get() as { home_modules: string }).home_modules) as HomeModule[];
+}
+
+export function setHomeModules(db: Database, modules: readonly HomeModule[], now: Date): void {
+  db.prepare('UPDATE app_settings SET home_modules = ?, updated_at = ? WHERE id = 1').run(JSON.stringify(modules), now.toISOString());
 }

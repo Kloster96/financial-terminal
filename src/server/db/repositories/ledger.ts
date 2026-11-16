@@ -190,3 +190,30 @@ function groupTransactions(rows: LineRow[]): Transaction[] {
   }
   return [...byId.values()];
 }
+
+export interface FlowRow {
+  kind: 'income' | 'expense';
+  currency: string;
+  /** Sum of the nominal-account lines: income is negative (credits), expenses positive. */
+  totalMinor: bigint;
+}
+
+/**
+ * Income and expense lines booked in [from, to]. Opening balances and currency exchanges use
+ * equity accounts, so they never count; reversals net out. With `accountId`, only transactions
+ * that touch that account.
+ */
+export function periodFlows(db: Database, from: string, to: string, accountId?: string): FlowRow[] {
+  const touches = accountId ? 'AND EXISTS (SELECT 1 FROM transaction_lines a WHERE a.transaction_id = t.id AND a.account_id = ?)' : '';
+  const rows = db
+    .prepare(
+      `SELECT acc.kind AS kind, l.currency AS currency, SUM(l.amount_minor) AS total
+       FROM transaction_lines l
+       JOIN transactions t ON t.id = l.transaction_id
+       JOIN accounts acc ON acc.id = l.account_id
+       WHERE acc.kind IN ('income', 'expense') AND t.booked_on BETWEEN ? AND ? ${touches}
+       GROUP BY acc.kind, l.currency`,
+    )
+    .all(...(accountId ? [from, to, accountId] : [from, to])) as { kind: FlowRow['kind']; currency: string; total: bigint }[];
+  return rows.map((row) => ({ kind: row.kind, currency: row.currency, totalMinor: row.total }));
+}

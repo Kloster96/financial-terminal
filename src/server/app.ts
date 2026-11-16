@@ -8,6 +8,7 @@ import { hostGuard, originGuard, securityHeaders } from './http/security';
 import { requireSession, type AppEnv } from './http/session';
 import { annualRoutes } from './routes/annual';
 import { authRoutes } from './routes/auth';
+import { dashboardRoutes } from './routes/dashboard';
 import { goalRoutes } from './routes/goals';
 import { movementRoutes } from './routes/movements';
 import { pendingRoutes } from './routes/pending';
@@ -78,6 +79,7 @@ export function createApp({
   api.route('/', rateRoutes(db, now, fetchRates));
   api.route('/', goalRoutes(db, now));
   api.route('/', annualRoutes(db, now));
+  api.route('/', dashboardRoutes(db, now));
 
   app.route('/api', api);
   if (webAssets) mountWebAssets(app as unknown as Hono, webAssets);
