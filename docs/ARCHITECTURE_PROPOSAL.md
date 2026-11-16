@@ -1354,8 +1354,10 @@ Ver `docs/user-requirements.md`. El usuario no usa inversiones y necesita pesos 
 |-------|-----------|--------|
 | 7 | Pesos y dólares (ADR 0017): cuentas en USD, cotización oficial y MEP diaria (dolarapi.com) con carga manual y aviso de desactualización, compra/venta de dólares, patrimonio convertido que muestra la cotización usada | ✅ |
 | 8 | Objetivos: tres tipos, con o sin fecha, editables, color e ícono, cierre mensual; período anual (Módulo 03, ver §8.17) | ✅ |
-| 9 | Simulador: interés compuesto, reinversión, aportes, tiempo hasta la meta, escenarios | |
-| 10 | Inicio con los 3 módulos, filtros y acciones rápidas, exportación CSV/XLSX | |
+| 9 | Inicio con los 3 módulos, filtros y acciones rápidas, exportación CSV/XLSX | |
+| 10 | Simulador: interés compuesto, reinversión, aportes, tiempo hasta la meta, escenarios | |
+
+El 2026-11-16 el usuario volvió al orden original: primero el Inicio y después el simulador (que sigue dentro de v1).
 | 11 | Backups automáticos a Drive/OneDrive | |
 | 12 | `.exe` para Windows | |
 | Postergado | UI de plazos fijos (el motor ya existe), otras inversiones, ajuste por inflación | |
