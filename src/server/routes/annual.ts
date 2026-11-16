@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
-import { createAnnualPeriodSchema, updateAnnualPeriodSchema } from '../../shared/schemas/annual';
+import { createAnnualPeriodSchema, recalculateSnapshotsSchema, updateAnnualPeriodSchema } from '../../shared/schemas/annual';
 import type { Database } from '../db/connection';
 import { HttpError, parseBody } from '../http/errors';
 import type { AppEnv } from '../http/session';
-import { closeAnnual, createAnnualPeriod, listAnnual, updateAnnual } from '../services/annual';
+import { closeAnnual, createAnnualPeriod, listAnnual, recalculateSnapshots, updateAnnual } from '../services/annual';
 
 function yearParam(value: string): number {
   if (!/^\d{4}$/.test(value)) throw new HttpError(404, 'NOT_FOUND', `No annual period for ${value}`);
@@ -18,6 +18,11 @@ export function annualRoutes(db: Database, now: () => Date): Hono<AppEnv> {
   routes.post('/annual-periods', async (c) => {
     const body = await parseBody(c, createAnnualPeriodSchema);
     return c.json(createAnnualPeriod(db, c.req.header('Idempotency-Key') ?? '', body, now()).result, 201);
+  });
+
+  routes.post('/annual-periods/snapshots/recalculate', async (c) => {
+    const body = await parseBody(c, recalculateSnapshotsSchema);
+    return c.json(recalculateSnapshots(db, c.req.header('Idempotency-Key') ?? '', body, now()).result);
   });
 
   routes.patch('/annual-periods/:year', async (c) => {

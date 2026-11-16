@@ -142,3 +142,97 @@ describe('annual period edge cases', () => {
     expect(await period(2025)).toMatchObject({ status: 'closed', current: '0.00', growthPercent: '-100.00' });
   });
 });
+
+describe('recalculating closed months from the ledger', () => {
+  const staleFrom = async () => ((await client.request('/api/annual-periods')).body as { staleFrom: string | null }).staleFrom;
+  const recalculate = (fromMonth: string, idempotencyKey = client.nextKey()) =>
+    client.request('/api/annual-periods/snapshots/recalculate', { method: 'POST', idempotencyKey, body: { fromMonth } });
+  const snapshot = async (month: string) => (await period(2026)).snapshots.find((s) => s.month === month)?.patrimony;
+  const income = async (amount: string, bookedOn: string) =>
+    post('/api/transactions/income', { accountId: await galicia(), amount, bookedOn, description: 'Cargado tarde' });
+
+  it('flags the first closed month a backdated movement changed, and recalculates from a chosen month', async () => {
+    await openPeriod(2026, '30000000');
+    expect(await staleFrom()).toBeNull();
+    await income('1000000', '2026-03-10');
+    expect(await staleFrom()).toBe('2026-03-01');
+    expect(await snapshot('2026-03-01')).toBe('30000000.00'); // nothing rewrites history on its own
+
+    const res = await recalculate('2026-03-01');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ months: 8, changed: 8 });
+    expect(await snapshot('2026-02-01')).toBe('30000000.00');
+    expect(await snapshot('2026-03-01')).toBe('31000000.00');
+    expect(await snapshot('2026-10-01')).toBe('31000000.00');
+    expect(await staleFrom()).toBeNull();
+  });
+
+  it('records each recalculation in the audit log with before and after, once per idempotency key', async () => {
+    await openPeriod(2026, '30000000');
+    await listing();
+    await income('1000000', '2026-09-10');
+    const key = client.nextKey();
+    await recalculate('2026-09-01', key);
+    await recalculate('2026-09-01', key);
+    const rows = client.db.prepare("SELECT entity_id, action, op_id, before, after FROM audit_log WHERE entity = 'monthly_snapshots'").all() as {
+      entity_id: string;
+      action: string;
+      op_id: string;
+      before: string;
+      after: string;
+    }[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ entity_id: '2026-09-01', action: 'update', op_id: key });
+    expect(JSON.parse(rows[0]?.before as string)).toEqual([
+      { month: '2026-09-01', patrimonyMinor: '3000000000' },
+      { month: '2026-10-01', patrimonyMinor: '3000000000' },
+    ]);
+    expect(JSON.parse(rows[0]?.after as string)).toEqual([
+      { month: '2026-09-01', patrimonyMinor: '3100000000' },
+      { month: '2026-10-01', patrimonyMinor: '3100000000' },
+    ]);
+  });
+
+  it('keeps the rate each month was valued with, even if a rate for that day is loaded later', async () => {
+    await openPeriod(2026, '30000000');
+    await post('/api/accounts', { name: 'Dólares', currency: 'USD', openingBalance: '1000', openingDate: '2026-09-01' });
+    await client.request('/api/exchange-rates/manual', { method: 'PUT', body: { rateType: 'mep', buy: '1000', rateDate: '2026-09-15' } });
+    expect(await snapshot('2026-10-01')).toBe('31000000.00');
+
+    await client.request('/api/exchange-rates/manual', { method: 'PUT', body: { rateType: 'mep', buy: '2000', rateDate: '2026-10-31' } });
+    await income('500000', '2026-10-05');
+    expect(await staleFrom()).toBe('2026-10-01'); // the movement counts; the later rate does not
+    await recalculate('2026-10-01');
+    expect(await snapshot('2026-10-01')).toBe('31500000.00');
+  });
+
+  it('updates the closing of a year that closed on December 31st', async () => {
+    await openPeriod(2026, '30000000');
+    now = new Date('2027-01-10T15:00:00Z');
+    client.renewSession();
+    expect(await period(2026)).toMatchObject({ status: 'closed', current: '30000000.00' });
+    await income('2000000', '2026-12-20');
+    expect(await staleFrom()).toBe('2026-12-01');
+    await recalculate('2026-12-01');
+    expect(await period(2026)).toMatchObject({ status: 'closed', current: '32000000.00' });
+  });
+
+  it('keeps the closing of a year closed by hand during the year', async () => {
+    await openPeriod(2026, '30000000');
+    await post('/api/annual-periods/2026/close', {});
+    now = new Date('2027-01-10T15:00:00Z');
+    client.renewSession();
+    await listing(); // December's snapshot is taken here, before the backdated movement
+    await income('1000000', '2026-12-20');
+    expect((await recalculate('2026-12-01')).body).toEqual({ months: 1, changed: 1 });
+    expect(await snapshot('2026-12-01')).toBe('31000000.00');
+    expect(await period(2026)).toMatchObject({ status: 'closed', current: '30000000.00' });
+  });
+
+  it('only recalculates closed months, given as the first day of a month', async () => {
+    await openPeriod(2026, '30000000');
+    expect((await recalculate('2026-10-15')).status).toBe(400);
+    expect((await recalculate('2026-11-01')).status).toBe(400); // the current month is not closed yet
+    expect((await recalculate('2026-10-01')).body).toEqual({ months: 1, changed: 0 });
+  });
+});

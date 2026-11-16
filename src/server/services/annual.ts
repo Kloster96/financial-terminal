@@ -1,6 +1,8 @@
 import {
   assertPositive,
   computeAnnualGrowth,
+  computePatrimony,
+  type ConversionRate,
   DomainError,
   endOfMonth,
   fromMajor,
@@ -16,9 +18,15 @@ import {
   type LocalDate,
   type Money,
 } from '../../core';
-import type { AnnualListingDto, AnnualPeriodDto, CreateAnnualPeriodRequest, UpdateAnnualPeriodRequest } from '../../shared/schemas/annual';
+import type {
+  AnnualListingDto,
+  AnnualPeriodDto,
+  CreateAnnualPeriodRequest,
+  RecalculateSnapshotsRequest,
+  UpdateAnnualPeriodRequest,
+} from '../../shared/schemas/annual';
 import type { Database } from '../db/connection';
-import { toCurrency } from '../db/repositories/accounts';
+import { listAccounts, toCurrency } from '../db/repositories/accounts';
 import {
   closeAnnualPeriod,
   getAnnualPeriod,
@@ -27,9 +35,15 @@ import {
   insertSnapshot,
   listAnnualPeriods,
   listSnapshots,
+  listSnapshotsWithRates,
+  setClosingPatrimony,
   updateAnnualPeriod,
+  updateSnapshot,
   type AnnualPeriodRow,
+  type StoredRateUsed,
 } from '../db/repositories/annual';
+import { insertAudit } from '../db/repositories/audit';
+import { accountBalances } from '../db/repositories/ledger';
 import { getSettings } from '../db/repositories/settings';
 import { inTransaction } from '../db/transaction';
 import { HttpError } from '../http/errors';
@@ -108,7 +122,7 @@ export function listAnnual(db: Database, now: Date): AnnualListingDto {
     const capital = previous ? money(previous.closingPatrimonyMinor as bigint, toCurrency(previous.currency)) : livePatrimony();
     suggestion = { year, initialCapital: toMajorString(capital) };
   }
-  return { periods: rows.map((period) => toDto(db, period, livePatrimony)), suggestion };
+  return { periods: rows.map((period) => toDto(db, period, livePatrimony)), suggestion, staleFrom: staleSnapshotFrom(db, now) };
 }
 
 function requireOpen(db: Database, year: number): AnnualPeriodRow {
@@ -149,5 +163,57 @@ export function closeAnnual(db: Database, year: number, now: Date): void {
     const current = today(db, now);
     const asOf = yearEnd(year) < current ? yearEnd(year) : current;
     closeAnnualPeriod(db, year, patrimonyAt(db, now, asOf).summary.total.amountMinor, now);
+  });
+}
+
+// ---------- Recalculating closed months ----------
+
+/**
+ * A closed month valued again from the ledger. It keeps the rate the month was valued with
+ * (a rate loaded later for that day does not rewrite history); only a month that had no rate
+ * looks one up as of its last day.
+ */
+function revalue(db: Database, now: Date, month: string, stored: readonly StoredRateUsed[]) {
+  const asOf = endOfMonth(localDate(month));
+  if (stored.length === 0) return patrimonyAt(db, now, asOf);
+  const conversions: ConversionRate[] = stored.map((r) => ({ from: toCurrency(r.from), to: toCurrency(r.to), rate: r.rate }));
+  const summary = computePatrimony(listAccounts(db), accountBalances(db, asOf), toCurrency(getSettings(db).baseCurrency), conversions);
+  return { summary, ratesUsed: stored };
+}
+
+/** The first closed month whose snapshot no longer matches the ledger (e.g. after a backdated movement). */
+export function staleSnapshotFrom(db: Database, now: Date): string | null {
+  for (const snapshot of listSnapshotsWithRates(db, '0000-01-01', startOfMonth(today(db, now)))) {
+    if (revalue(db, now, snapshot.month, snapshot.ratesUsed).summary.total.amountMinor !== snapshot.patrimonyMinor) return snapshot.month;
+  }
+  return null;
+}
+
+/** Closings taken after the year ended were its December 31st patrimony, so they follow December's snapshot. */
+const closedAtYearEnd = (db: Database, period: AnnualPeriodRow) =>
+  period.closedAt !== null && toLocalDate(new Date(period.closedAt), getSettings(db).timezone) > yearEnd(period.year);
+
+export function recalculateSnapshots(db: Database, opId: string, input: RecalculateSnapshotsRequest, now: Date) {
+  rolloverAnnual(db, now); // takes any missing snapshot first, so every closed month is covered
+  return runOperation(db, { opId, kind: 'recalculate_snapshots', payload: input }, () => {
+    const currentMonth = startOfMonth(today(db, now));
+    if (!input.fromMonth.endsWith('-01') || input.fromMonth >= currentMonth) {
+      throw new HttpError(400, 'VALIDATION_ERROR', 'fromMonth must be the first day of a closed month');
+    }
+    const snapshots = listSnapshotsWithRates(db, input.fromMonth, currentMonth);
+    const before: { month: string; patrimonyMinor: bigint }[] = [];
+    const after: { month: string; patrimonyMinor: bigint }[] = [];
+    for (const snapshot of snapshots) {
+      const { summary, ratesUsed } = revalue(db, now, snapshot.month, snapshot.ratesUsed);
+      if (summary.total.amountMinor === snapshot.patrimonyMinor) continue;
+      updateSnapshot(db, snapshot.month, summary, ratesUsed, now);
+      before.push({ month: snapshot.month, patrimonyMinor: snapshot.patrimonyMinor });
+      after.push({ month: snapshot.month, patrimonyMinor: summary.total.amountMinor });
+      const year = Number(snapshot.month.slice(0, 4));
+      const period = getAnnualPeriod(db, year);
+      if (snapshot.month.endsWith('-12-01') && period && closedAtYearEnd(db, period)) setClosingPatrimony(db, year, summary.total.amountMinor);
+    }
+    if (after.length > 0) insertAudit(db, { entity: 'monthly_snapshots', entityId: input.fromMonth, action: 'update', opId, before, after });
+    return { months: snapshots.length, changed: after.length };
   });
 }

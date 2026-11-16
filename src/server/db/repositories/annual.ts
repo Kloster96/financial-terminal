@@ -66,6 +66,50 @@ export function listSnapshots(db: Database, from: string, to: string): SnapshotR
   );
 }
 
+export interface StoredRateUsed {
+  type: string;
+  date: string;
+  from: string;
+  to: string;
+  rate: string;
+}
+
+/** Every snapshot from `from` (inclusive) to `before` (exclusive), oldest first, with the rates it was valued with. */
+export function listSnapshotsWithRates(db: Database, from: string, before: string): (SnapshotRow & { ratesUsed: StoredRateUsed[] })[] {
+  return (
+    db.prepare('SELECT month, patrimony_minor, fx_rates_used FROM monthly_snapshots WHERE month >= ? AND month < ? ORDER BY month').all(from, before) as Record<
+      string,
+      unknown
+    >[]
+  ).map((row) => ({
+    month: row.month as string,
+    patrimonyMinor: row.patrimony_minor as bigint,
+    ratesUsed: JSON.parse(row.fx_rates_used as string) as StoredRateUsed[],
+  }));
+}
+
+/** Snapshots are derived data: a recalculation from the ledger replaces them (and is audited). */
+export function updateSnapshot(db: Database, month: string, summary: PatrimonySummary, ratesUsed: readonly unknown[], now: Date): void {
+  db.prepare(
+    `UPDATE monthly_snapshots SET patrimony_minor = ?, available_minor = ?, investments_minor = ?, pending_interest_minor = ?, pending_loans_minor = ?,
+       fx_rates_used = ?, closed_at = ? WHERE month = ?`,
+  ).run(
+    summary.total.amountMinor,
+    summary.available.amountMinor,
+    summary.investments.amountMinor,
+    summary.pendingInterest.amountMinor,
+    summary.pendingLoans.amountMinor,
+    JSON.stringify(ratesUsed),
+    now.toISOString(),
+    month,
+  );
+}
+
+/** Corrects a closing without changing when the year was closed. */
+export function setClosingPatrimony(db: Database, year: number, closingPatrimonyMinor: bigint): void {
+  db.prepare('UPDATE annual_periods SET closing_patrimony_minor = ? WHERE year = ?').run(closingPatrimonyMinor, year);
+}
+
 export function hasSnapshot(db: Database, month: string): boolean {
   return db.prepare('SELECT 1 FROM monthly_snapshots WHERE month = ?').get(month) !== undefined;
 }

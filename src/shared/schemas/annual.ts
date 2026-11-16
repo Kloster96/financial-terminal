@@ -48,4 +48,9 @@ export interface AnnualListingDto {
   periods: AnnualPeriodDto[];
   /** Prefill for the current year when it has no period yet: the previous closing, or today's patrimony. */
   suggestion: { year: number; initialCapital: string } | null;
+  /** First closed month whose snapshot no longer matches the ledger (a backdated movement), or null. */
+  staleFrom: string | null;
 }
+
+export const recalculateSnapshotsSchema = z.object({ fromMonth: z.iso.date() });
+export type RecalculateSnapshotsRequest = z.infer<typeof recalculateSnapshotsSchema>;
