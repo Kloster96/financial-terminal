@@ -1278,7 +1278,7 @@ Todo bajo `/api`, JSON. Los POST que mutan exigen `Idempotency-Key`.
 | Editar nombre, color o ícono | Libre: no afecta números ni historia |
 | Editar monto | Afecta a la meta y a su período **abierto**. Los períodos cerrados conservan su `target_minor` congelado: la historia no se reescribe |
 | Editar fechas | Solo si ningún aporte del período queda fuera del nuevo rango; si no, se rechaza con un mensaje que lo explica |
-| Reordenar | `POST /goals/reorder` con la lista completa de ids del módulo, idempotente. En PC: arrastrar; en celular: botones subir/bajar (arrastrar en pantallas táctiles es poco accesible) |
+| Reordenar | `POST /goals/reorder` con la lista completa de ids del módulo, idempotente. En v1, botones subir/bajar en PC y celular. **Arrastrar en PC queda para después de v1** (decisión del 2026-11-15); en celular siguen los botones, porque arrastrar en pantallas táctiles es poco accesible |
 | Archivar / desarchivar | `archived_at` con fecha. Una meta archivada desaparece del dashboard, deja de generar períodos mensuales y conserva todo su historial. No hay borrado |
 
 **Color e ícono:**
@@ -1353,9 +1353,20 @@ Ver `docs/user-requirements.md`. El usuario no usa inversiones y necesita pesos 
 | Etapa | Contenido | Estado |
 |-------|-----------|--------|
 | 7 | Pesos y dólares (ADR 0017): cuentas en USD, cotización oficial y MEP diaria (dolarapi.com) con carga manual y aviso de desactualización, compra/venta de dólares, patrimonio convertido que muestra la cotización usada | ✅ |
-| 8 | Objetivos: tres tipos, con o sin fecha, editables, color e ícono, cierre mensual | |
+| 8 | Objetivos: tres tipos, con o sin fecha, editables, color e ícono, cierre mensual; período anual (Módulo 03, ver §8.17) | ✅ |
 | 9 | Simulador: interés compuesto, reinversión, aportes, tiempo hasta la meta, escenarios | |
 | 10 | Inicio con los 3 módulos, filtros y acciones rápidas, exportación CSV/XLSX | |
 | 11 | Backups automáticos a Drive/OneDrive | |
 | 12 | `.exe` para Windows | |
 | Postergado | UI de plazos fijos (el motor ya existe), otras inversiones, ajuste por inflación | |
+
+**Postergado a después de v1:** reordenar metas arrastrando en PC (§8.12).
+
+### 8.17 Período anual: Módulo 03 (2026-11-15)
+
+- **Base de comparación:** siempre el capital inicial del año, nunca el mes anterior. En pantalla se aclara que es crecimiento nominal, no ajustado por inflación, y que incluye aportes, ahorros e intereses (no es rentabilidad de inversiones).
+- **Objetivo:** el usuario escribe un porcentaje ("50"); se guarda como fracción (`target_growth = '0.5'`). El patrimonio objetivo es `round(capital × (1 + fracción))`, calculado en el core.
+- **Snapshots mensuales:** al leer, se registra el cierre de cada mes terminado desde enero del primer período, con los movimientos con fecha hasta fin de mes y la cotización vigente ese día (queda guardada en `fx_rates_used`). Se escriben una sola vez: un movimiento con fecha anterior cargado después no reescribe un snapshot ya tomado.
+- **Cierre:** un año pasado se cierra solo con su patrimonio al 31/12; también se puede cerrar a mano con el patrimonio de hoy. Un período cerrado no se edita.
+- **Nuevo período:** solo para el año en curso o uno pasado. Se sugiere como capital inicial el cierre del año anterior o, si no existe, el patrimonio de hoy; el usuario puede cambiarlo. Los períodos anteriores se conservan.
+- **API:** `GET/POST /annual-periods`, `PATCH /annual-periods/:year`, `POST /annual-periods/:year/close`.
