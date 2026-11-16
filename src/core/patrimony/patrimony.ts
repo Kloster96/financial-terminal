@@ -106,3 +106,14 @@ export function patrimonyFromLedger(
 ): PatrimonySummary {
   return computePatrimony(accounts, computeBalances(accounts, transactions), baseCurrency, rates);
 }
+
+/** Converts an amount with a rate for its own currency pair (e.g. to show the patrimony in dollars). */
+export function convertMoney(amount: Money, conversion: ConversionRate): Money {
+  if (conversion.from !== amount.currency) {
+    throw new DomainError('CURRENCY_MISMATCH', `A ${conversion.from}→${conversion.to} rate cannot convert ${amount.currency}`);
+  }
+  return convert(amount, conversion.rate, conversion.to);
+}
+
+/** 1 / rate with 30 decimals: precise to the cent for any realistic amount once rounded. */
+export const invertRate = (rate: string): string => new D(1).div(parseExchangeRate(rate)).toFixed(30);

@@ -5,7 +5,7 @@ import { createTransaction } from '../ledger/ledger';
 import { postLoanOut, postOpeningBalance } from '../ledger/postings';
 import type { Account } from '../ledger/types';
 import { fromMajor } from '../money/money';
-import { computePatrimony, patrimonyFromLedger } from './patrimony';
+import { computePatrimony, convertMoney, invertRate, patrimonyFromLedger } from './patrimony';
 
 const day = d('2026-01-01');
 
@@ -80,5 +80,24 @@ describe('patrimonyFromLedger', () => {
       ],
     });
     expectDomainError(() => patrimonyFromLedger([...allAccounts, rogue], [...ledger, tx], 'ARS'), 'INVALID_ACCOUNT_KIND');
+  });
+});
+
+describe('convertMoney and invertRate (viewing the patrimony in another currency)', () => {
+  const usd = (major: string) => fromMajor(major, 'USD');
+
+  it('converts with the rate in the right direction, rounding half up once', () => {
+    expect(convertMoney(usd('100.00'), { from: 'USD', to: 'ARS', rate: '1500.50' })).toEqual(ars('150050.00'));
+    expect(convertMoney(ars('1000.00'), { from: 'ARS', to: 'USD', rate: invertRate('1500') })).toEqual(usd('0.67'));
+  });
+
+  it('inverts a rate exactly enough for amounts of any realistic size', () => {
+    const back = convertMoney(ars('1500000000.00'), { from: 'ARS', to: 'USD', rate: invertRate('1500') });
+    expect(back).toEqual(usd('1000000.00'));
+  });
+
+  it('refuses a rate for another pair or an invalid rate', () => {
+    expectDomainError(() => convertMoney(ars('1.00'), { from: 'USD', to: 'ARS', rate: '1500' }), 'CURRENCY_MISMATCH');
+    expectDomainError(() => invertRate('0'), 'INVALID_RATE');
   });
 });
