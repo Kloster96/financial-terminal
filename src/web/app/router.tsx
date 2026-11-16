@@ -6,6 +6,7 @@ import { parseHomeSearch } from '../features/home/search';
 import { MovementsPage } from '../features/movements/MovementsPage';
 import { PendingPage } from '../features/pending/PendingPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
+import { SimulatorPage } from '../features/simulator/SimulatorPage';
 import { SecuritySettings } from '../features/settings/SecuritySettings';
 import { AppShell } from './AppShell';
 import { ComingSoon, MorePage } from './pages';
@@ -23,7 +24,7 @@ const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: () => rootRoute, path: '/pendientes', component: PendingPage }),
   page('/inversiones', 'Inversiones'),
   createRoute({ getParentRoute: () => rootRoute, path: '/objetivos', component: GoalsPage }),
-  page('/proyecciones', 'Proyecciones'),
+  createRoute({ getParentRoute: () => rootRoute, path: '/proyecciones', component: SimulatorPage }),
   page('/historial', 'Historial'),
   createRoute({ getParentRoute: () => rootRoute, path: '/reportes', component: ReportsPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/mas', component: MorePage }),

@@ -7,7 +7,9 @@ export async function ensureSignedIn(page: Page) {
   await page.goto('/');
   const setup = page.getByText('Primer uso');
   const login = page.getByRole('heading', { name: 'Ingresar' });
-  await expect(setup.or(login)).toBeVisible();
+  const signedIn = page.getByRole('heading', { name: 'Inicio', level: 1 });
+  await expect(setup.or(login).or(signedIn)).toBeVisible();
+  if (await signedIn.isVisible()) return;
   if (await setup.isVisible()) {
     await page.getByLabel('PIN', { exact: true }).fill(PIN);
     await page.getByLabel('Repetir PIN').fill(PIN);

@@ -29,3 +29,14 @@ const inputFormat = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, m
 
 /** An API amount as the user would type it ("30.000.000,00"), to prefill a field. */
 export const toAmountInput = (amount: string): string => inputFormat.format(amount as DecimalString);
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Months until a goal, as people say it: "2 años y 3 meses". */
+export function formatMonths(months: number): string {
+  if (months === 0) return 'ya alcanzada';
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  if (years === 0) return plural(rest, 'mes', 'meses');
+  return rest === 0 ? plural(years, 'año', 'años') : `${plural(years, 'año', 'años')} y ${plural(rest, 'mes', 'meses')}`;
+}

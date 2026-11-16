@@ -41,7 +41,7 @@ export function niceTicks(low: number, high: number): number[] {
   return ticks;
 }
 
-function useWidth() {
+export function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   useEffect(() => {

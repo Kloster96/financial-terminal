@@ -1408,7 +1408,7 @@ Pedido del usuario (ver `docs/user-requirements.md`, pregunta 2). El Inicio tien
 
 ### 8.19 Simulador (Etapa 10, 2026-11-16)
 
-Spec §10. Proyección **nominal y sin garantía**; sin ajuste por inflación (el usuario dijo que no le interesa, pregunta 8 de la entrevista).
+Spec §10. Proyección **sin garantía**, nominal por defecto. Inflación y devaluación son **estimaciones opcionales** que carga el usuario (pedido del 2026-11-16; en la entrevista el usuario final dijo que la inflación no le interesaba, por eso empieza vacía y la vista por defecto es nominal).
 
 **Motor (`src/core/projections/projection.ts`, puro).**
 - Calendario en días; **un mes = 30 días**, como un plazo fijo a 30 días. Horizonte de 1 a 600 meses.
@@ -1420,3 +1420,11 @@ Spec §10. Proyección **nominal y sin garantía**; sin ajuste por inflación (e
 **Escenarios.** Conservador, optimista y personalizado. Cada uno con su TNA, plazo, reinversión y aportes, siempre visibles. En PC lado a lado; en celular, en pestañas. El simulador corre en el navegador, con el mismo core (sin pedidos al servidor por cada cambio). No se inventan tasas de mercado: el usuario carga las TNA.
 
 **Metas.** Por defecto, las metas patrimoniales del usuario; si no tiene, las del spec ($50M, $60M, $80M, $100M). La lista se puede editar en la pantalla. Capital inicial por defecto: el patrimonio de hoy.
+
+**Vistas (`src/core/projections/views.ts`).** La pantalla dice siempre en palabras qué importes muestra.
+- **Nominal:** pesos de cada mes, sin descontar nada.
+- **Pesos de hoy:** cada mes se divide por la inflación estimada acumulada. La tasa puede ser mensual o anual; la anual se pasa a su equivalente mensual compuesto, (1 + a)^(1/12) − 1.
+- **Dólares:** cada mes se divide por la cotización de hoy (la elegida, a precio de compra) aumentada por la devaluación estimada acumulada. Sin cotización cargada, la opción aparece deshabilitada y dice por qué.
+- El capital y los intereses se convierten por separado y el total es su suma, así lo que se ve siempre cierra. Las metas se leen como montos de dinero de hoy: en "pesos de hoy", "50 M" son 50 M con el poder de compra actual.
+
+**Pantalla.** Arriba, el aviso "Es una proyección, no una garantía". Cada escenario muestra su TNA, plazo, reinversión, aportes y la inflación o devaluación usadas. Los datos del simulador se guardan solo en ese navegador: son un borrador personal, no registros financieros.

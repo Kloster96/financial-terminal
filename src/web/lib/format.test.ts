@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatMoney, formatPercent, toAmountInput } from './format';
+import { formatDate, formatMoney, formatMonths, formatPercent, toAmountInput } from './format';
 
 // Intl uses a narrow no-break space in some outputs; normalize for readable assertions.
 const plain = (s: string) => s.replace(/\s/g, ' ');
@@ -37,5 +37,16 @@ describe('toAmountInput', () => {
   it('prefills a field in the format parseAmountInput reads back, without floats', () => {
     expect(toAmountInput('30000000.00')).toBe('30.000.000,00');
     expect(toAmountInput('9007199254740993.10')).toBe('9.007.199.254.740.993,10');
+  });
+});
+
+describe('formatMonths', () => {
+  it('reads a number of months as years and months', () => {
+    expect(formatMonths(0)).toBe('ya alcanzada');
+    expect(formatMonths(1)).toBe('1 mes');
+    expect(formatMonths(11)).toBe('11 meses');
+    expect(formatMonths(12)).toBe('1 año');
+    expect(formatMonths(27)).toBe('2 años y 3 meses');
+    expect(formatMonths(13)).toBe('1 año y 1 mes');
   });
 });
