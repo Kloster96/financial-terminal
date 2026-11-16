@@ -96,7 +96,7 @@ function RegisterForm({ mode, onDone }: { mode: 'loan' | 'interest'; onDone: () 
   );
 }
 
-function CreditForm({ item, onDone }: { item: PendingDto; onDone: () => void }) {
+export function CreditForm({ item, onDone }: { item: PendingDto; onDone: () => void }) {
   const action = usePendingAction();
   const [opId] = useState(newOperationId);
   const [accountId, setAccountId] = useState('');

@@ -6,6 +6,7 @@ import { Button, ErrorMessage, Panel, TextField } from '../../ui/primitives';
 import { useChangeCredential, useLogout } from '../auth/api';
 import { credentialProblem, type CredentialKind } from '../auth/credential-rules';
 import { GoalSettings } from '../goals/GoalsPage';
+import { HomeModulesSettings } from '../home/HomeModulesSettings';
 import { RateSettings } from '../rates/RateWidgets';
 import { PhoneAccessSettings } from './PhoneAccessSettings';
 
@@ -114,6 +115,7 @@ export function SecuritySettings() {
         </div>
       </Panel>
       <RateSettings />
+      <HomeModulesSettings />
       <GoalSettings />
       <PhoneAccessSettings />
       <Panel title="Sesión">

@@ -1,6 +1,8 @@
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { GoalsPage } from '../features/goals/GoalsPage';
+import { HomePage } from '../features/home/HomePage';
+import { parseHomeSearch } from '../features/home/search';
 import { MovementsPage } from '../features/movements/MovementsPage';
 import { PendingPage } from '../features/pending/PendingPage';
 import { SecuritySettings } from '../features/settings/SecuritySettings';
@@ -14,7 +16,7 @@ const page = (path: string, title: string) =>
 
 // Every section has its own URL so back, bookmarks and reload work (spec §11).
 const routeTree = rootRoute.addChildren([
-  page('/', 'Inicio'),
+  createRoute({ getParentRoute: () => rootRoute, path: '/', component: HomePage, validateSearch: parseHomeSearch }),
   createRoute({ getParentRoute: () => rootRoute, path: '/movimientos', component: MovementsPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/cuentas', component: AccountsPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/pendientes', component: PendingPage }),

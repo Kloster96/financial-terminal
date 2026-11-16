@@ -96,7 +96,8 @@ export function AnnualChart({ period, today }: { period: AnnualPeriodDto; today:
   };
 
   return (
-    <div ref={ref} className="relative w-full">
+    // overflow-hidden: before the first measurement the SVG is drawn at a default width that must not widen the page.
+    <div ref={ref} className="relative w-full min-w-0 overflow-hidden">
       <svg
         role="img"
         aria-label={`Evolución del patrimonio en ${period.year}: de ${formatMoney(period.initialCapital, currency)} a ${formatMoney(last.value, currency)}. Objetivo ${formatMoney(period.targetPatrimony, currency)}.`}
