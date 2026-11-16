@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatMoney, formatPercent } from './format';
+import { formatDate, formatMoney, formatPercent, toAmountInput } from './format';
 
 // Intl uses a narrow no-break space in some outputs; normalize for readable assertions.
 const plain = (s: string) => s.replace(/\s/g, ' ');
@@ -30,5 +30,12 @@ describe('formatDate', () => {
   it('formats local dates without shifting them by time zone', () => {
     expect(formatDate('2026-11-01')).toBe('01/11/2026');
     expect(formatDate('2026-12-31')).toBe('31/12/2026');
+  });
+});
+
+describe('toAmountInput', () => {
+  it('prefills a field in the format parseAmountInput reads back, without floats', () => {
+    expect(toAmountInput('30000000.00')).toBe('30.000.000,00');
+    expect(toAmountInput('9007199254740993.10')).toBe('9.007.199.254.740.993,10');
   });
 });

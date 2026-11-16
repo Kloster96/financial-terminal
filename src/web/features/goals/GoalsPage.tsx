@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { GoalDto } from '../../../shared/schemas/goals';
 import { Dialog } from '../../ui/Dialog';
+import { AnnualSection } from '../annual/AnnualSection';
 import { Button, ErrorMessage, Panel } from '../../ui/primitives';
 import { useGoalBarColor, useGoals, useReorderGoals, useSettings } from './api';
 import { GoalCard } from './GoalCard';
@@ -61,6 +62,7 @@ export function GoalsPage() {
           <GoalSection title="Metas secundarias" goals={list.filter((g) => g.kind !== 'total')} colorMode={colorMode} />
         </>
       )}
+      <AnnualSection />
       <Dialog open={creating} title="Nueva meta" onClose={() => setCreating(false)}>
         {creating && <GoalForm onDone={() => setCreating(false)} />}
       </Dialog>

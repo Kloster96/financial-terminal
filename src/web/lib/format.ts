@@ -24,3 +24,8 @@ const dateFormat = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-
 
 /** Formats a calendar date (YYYY-MM-DD) as dd/mm/yyyy, read in UTC so it never shifts a day. */
 export const formatDate = (date: string): string => dateFormat.format(new Date(`${date}T00:00:00Z`));
+
+const inputFormat = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** An API amount as the user would type it ("30.000.000,00"), to prefill a field. */
+export const toAmountInput = (amount: string): string => inputFormat.format(amount as DecimalString);

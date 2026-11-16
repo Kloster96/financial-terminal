@@ -79,3 +79,40 @@ test('total-amount goals compare against the patrimony, and the bar can use the 
   await openPrimary(page, isMobile, 'Objetivos');
   await expect(card(page, 'Primer objetivo').getByRole('progressbar')).toHaveAttribute('data-color-mode', 'goal');
 });
+
+test('module 03: start the year, read nominal growth, see the history, edit the target and close the year', async ({ page, isMobile }) => {
+  const year = new Date().getFullYear();
+  await ensureSignedIn(page);
+  await openPrimary(page, isMobile, 'Objetivos');
+  const annual = page.getByRole('region', { name: 'Evolución anual' });
+
+  await annual.getByRole('button', { name: `Empezar el período ${year}` }).click();
+  const form = page.getByRole('dialog', { name: 'Nuevo período anual' });
+  await expect(form.getByLabel('Capital inicial del año')).not.toHaveValue('');
+  await form.getByLabel('Capital inicial del año').fill('30.000.000');
+  await form.getByLabel('Objetivo de crecimiento (%)').fill('50');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form).toBeHidden();
+
+  const current = annual.getByTestId('annual-period').first();
+  await expect(current.getByRole('heading', { name: `Período ${year}` })).toBeVisible();
+  await expect.poll(async () => normalized(await current.textContent())).toContain('Capital inicial$ 30.000.000,00');
+  await expect.poll(async () => normalized(await current.textContent())).toContain('Patrimonio objetivo$ 45.000.000,00');
+  await expect(current).toContainText('Crecimiento nominal, no ajustado por inflación');
+  await expect(current.getByRole('img', { name: new RegExp(`Evolución del patrimonio en ${year}`) })).toBeVisible();
+
+  await current.getByRole('button', { name: 'Ver tabla' }).click();
+  await expect(current.getByRole('table')).toContainText('Capital inicial');
+
+  await current.getByRole('button', { name: 'Editar' }).click();
+  const edit = page.getByRole('dialog', { name: `Editar período ${year}` });
+  await edit.getByLabel('Objetivo de crecimiento (%)').fill('40');
+  await edit.getByRole('button', { name: 'Guardar' }).click();
+  await expect(edit).toBeHidden();
+  await expect.poll(async () => normalized(await current.textContent())).toContain('Patrimonio objetivo$ 42.000.000,00');
+
+  await current.getByRole('button', { name: 'Cerrar el período' }).click();
+  await current.getByRole('button', { name: 'Confirmar cierre' }).click();
+  await expect(current).toContainText('Cerrado');
+  await expect(annual.getByRole('button', { name: `Empezar el período ${year}` })).toHaveCount(0);
+});

@@ -14,7 +14,8 @@ const targets = [
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
-  // Spec files share each project's server and data, so they run one at a time.
+  // Spec files share each project's server and data, so they run one at a time, in file-name order.
+  // auth.spec.ts must sort first: it covers the first-run setup that every other spec relies on.
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
