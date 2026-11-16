@@ -1,6 +1,6 @@
 import type { NetworkInterfaceInfo } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { isLoopbackAddress, lanAddresses, listenAddresses, parsePort, resolveDataDir, resolveWebDir } from './config';
+import { clockFromEnv, isLoopbackAddress, lanAddresses, listenAddresses, parsePort, resolveDataDir, resolveWebDir } from './config';
 
 describe('resolveDataDir', () => {
   it('uses %APPDATA% on Windows, never the program folder', () => {
@@ -79,5 +79,24 @@ describe('network helpers', () => {
     expect(parsePort({ FT_PORT: '5000' })).toBe(5000);
     expect(() => parsePort({ FT_PORT: '70000' })).toThrow(/FT_PORT/);
     expect(() => parsePort({ FT_PORT: 'abc' })).toThrow(/FT_PORT/);
+  });
+});
+
+describe('clockFromEnv', () => {
+  it('uses the real clock by default', () => {
+    const now = clockFromEnv({}, () => 1_000);
+    expect(now().getTime()).toBe(1_000);
+  });
+
+  it('starts at FT_CLOCK_START and keeps running from there (E2E with fixed dates)', () => {
+    let real = 50_000;
+    const now = clockFromEnv({ FT_CLOCK_START: '2026-07-15T15:00:00.000Z' }, () => real);
+    expect(now().toISOString()).toBe('2026-07-15T15:00:00.000Z');
+    real += 2_500;
+    expect(now().toISOString()).toBe('2026-07-15T15:00:02.500Z');
+  });
+
+  it('rejects an invalid start instead of running with a broken clock', () => {
+    expect(() => clockFromEnv({ FT_CLOCK_START: 'mañana' }, () => 0)).toThrow(/FT_CLOCK_START/);
   });
 });

@@ -25,6 +25,18 @@ export function resolveDataDir(platform: NodeJS.Platform, env: Env, home: string
 /** The compiled frontend (vite build output). Stage 11 replaces it with assets embedded in the .exe. */
 export const resolveWebDir = (env: Env, cwd: string): string => env.FT_WEB_DIR ?? posix.join(cwd, 'dist', 'web');
 
+/**
+ * The server's clock. FT_CLOCK_START (an ISO instant) starts it at a fixed date that keeps running,
+ * so E2E tests that depend on month boundaries behave the same any day of the year.
+ */
+export function clockFromEnv(env: Env, realNow: () => number = Date.now): () => Date {
+  if (env.FT_CLOCK_START === undefined) return () => new Date(realNow());
+  const start = Date.parse(env.FT_CLOCK_START);
+  if (Number.isNaN(start)) throw new Error(`FT_CLOCK_START must be an ISO date-time, got "${env.FT_CLOCK_START}"`);
+  const startedAt = realNow();
+  return () => new Date(start + (realNow() - startedAt));
+}
+
 export function parsePort(env: Env): number {
   if (env.FT_PORT === undefined) return DEFAULT_PORT;
   const port = Number(env.FT_PORT);

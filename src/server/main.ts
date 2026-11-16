@@ -3,7 +3,7 @@ import { homedir, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from './app';
 import { resetCredential } from './cli/reset-credential';
-import { DB_FILE_NAME, lanAddresses, listenAddresses, parsePort, resolveDataDir, resolveWebDir } from './config';
+import { clockFromEnv, DB_FILE_NAME, lanAddresses, listenAddresses, parsePort, resolveDataDir, resolveWebDir } from './config';
 import { openDatabase } from './db/connection';
 import { migrate } from './db/migrate';
 import { migrations } from './db/migrations';
@@ -31,11 +31,13 @@ if (process.argv[2] === 'reset-password') {
 
 const { lanEnabled } = getSettings(db);
 const port = parsePort(process.env);
+const now = clockFromEnv(process.env);
 const lan = lanAddresses(networkInterfaces());
 let listeners: Listeners | undefined;
 
 const app = createApp({
   db,
+  now,
   webAssets: fsWebAssets(resolveWebDir(process.env, process.cwd())),
   network: {
     port,
@@ -72,7 +74,7 @@ if (lanEnabled) {
 // Dollar rates: at startup and every 24 h. Without internet the last saved rates stay (ADR 0017).
 const refreshDaily = async () => {
   try {
-    await refreshRates(db, () => fetchDollarRates(), new Date());
+    await refreshRates(db, () => fetchDollarRates(), now());
   } catch (error) {
     console.warn(`Exchange rates not updated: ${(error as Error).message}`);
   }
