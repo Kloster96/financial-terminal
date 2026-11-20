@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { CurrencyCode } from '../../../core';
+import type { PendingDto } from '../../../shared/schemas/pending';
 import { formatMoney } from '../../lib/format';
 import { Dialog } from '../../ui/Dialog';
 import { Button } from '../../ui/primitives';
@@ -51,15 +52,16 @@ function ContributeAction({ initialGoalId, onDone }: { initialGoalId: string; on
 
 function CreditAction({ onDone }: { onDone: () => void }) {
   const pending = usePending('pending');
-  const [id, setId] = useState('');
+  // The chosen item is kept, not looked up in the list: once credited, the refetched list no longer has
+  // it, and unmounting CreditForm then would drop its onSuccess, leaving the dialog open.
+  const [item, setItem] = useState<PendingDto | undefined>();
   const items = pending.data?.pending ?? [];
-  const item = items.find((p) => p.id === id);
   return (
     <div className="flex flex-col gap-4">
       <Picker
         label="Pendiente"
-        value={id}
-        onChange={setId}
+        value={item?.id ?? ''}
+        onChange={(id) => setItem(items.find((p) => p.id === id))}
         options={items.map((p) => ({ id: p.id, label: `${p.concept} · ${formatMoney(p.amount, p.currency as CurrencyCode)}` }))}
       />
       {items.length === 0 && pending.isSuccess && <p className="text-sm text-muted">No hay dinero pendiente para acreditar.</p>}
