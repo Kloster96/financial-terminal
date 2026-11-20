@@ -53,7 +53,10 @@ export const test = base.extend<{ fixedClock: void }, WorkerFixtures>({
       let output = '';
       // FT_RATES=off: E2E never depends on the internet; rates are entered by the tests.
       // node itself (not npx), so the SIGINT below reaches the server and no process is left behind.
-      const server = spawn(process.execPath, ['--import', 'tsx', 'src/server/main.ts'], {
+      // FT_E2E_EXECUTABLE runs the suite against a single executable instead (npm run build:windows -- --host).
+      const executable = process.env.FT_E2E_EXECUTABLE;
+      const [command, args] = executable ? [executable, ['--no-browser']] : [process.execPath, ['--import', 'tsx', 'src/server/main.ts']];
+      const server = spawn(command, args, {
         env: { ...process.env, FT_PORT: String(port), FT_DATA_DIR: dataDir, FT_RATES: 'off', ...(clockStart ? { FT_CLOCK_START: clockStart, FT_TEST_MODE: '1' } : {}) },
         stdio: ['ignore', 'pipe', 'pipe'],
       });

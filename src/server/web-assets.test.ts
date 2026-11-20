@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb } from './__fixtures__/db';
 import { createApp } from './app';
-import { fsWebAssets } from './web-assets';
+import { embeddedWebAssets, fsWebAssets } from './web-assets';
 
 let root: string;
 let webDir: string;
@@ -57,5 +57,40 @@ describe('web assets', () => {
 
   it('does not let static files shadow the API', async () => {
     expect((await get('/api/health')).headers.get('Content-Type')).toContain('application/json');
+  });
+});
+
+describe('embedded web assets (single executable)', () => {
+  const files: Record<string, string> = {
+    'web/index.html': '<!doctype html><title>Embedded</title>',
+    'web/assets/app-3f2a1b.js': 'console.log(2)',
+    'secret.txt': 'not part of the frontend',
+  };
+  const lookup = (key: string) => {
+    const text = files[key];
+    return text === undefined ? undefined : new TextEncoder().encode(text).buffer;
+  };
+  const read = async (path: string) => {
+    const file = await embeddedWebAssets(lookup).read(path);
+    return file && new TextDecoder().decode(file);
+  };
+
+  it('reads the frontend files embedded under web/', async () => {
+    expect(await read('/index.html')).toContain('Embedded');
+    expect(await read('/assets/app-3f2a1b.js')).toBe('console.log(2)');
+  });
+
+  it('answers null for a file that was not embedded', async () => {
+    expect(await read('/assets/missing.js')).toBeNull();
+  });
+
+  it.each(['/../secret.txt', '/assets/../../secret.txt'])('never reads embedded files outside web/ (%s)', async (path) => {
+    expect(await read(path)).toBeNull();
+  });
+
+  it('serves the SPA through the same routes as the files on disk', async () => {
+    const res = await createApp({ db: createTestDb(), webAssets: embeddedWebAssets(lookup) }).request('/movimientos', { headers: { Host: 'localhost:4280' } });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('Embedded');
   });
 });

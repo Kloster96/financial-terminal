@@ -1,13 +1,25 @@
 import type { Hono } from 'hono';
 import { readFile } from 'node:fs/promises';
-import { extname, resolve, sep } from 'node:path';
+import { extname, posix, resolve, sep } from 'node:path';
 
 /**
- * Source of the compiled frontend. Today it reads dist/web from disk; the Windows single
- * executable (Stage 11) will provide one backed by embedded SEA assets.
+ * Source of the compiled frontend: dist/web on disk, or the files embedded in the Windows single
+ * executable (Stage 12).
  */
 export interface WebAssets {
   read(path: string): Promise<Uint8Array | null>;
+}
+
+/** Reads the frontend embedded as SEA assets under `web/`; `lookup` answers undefined for a missing key. */
+export function embeddedWebAssets(lookup: (key: string) => ArrayBuffer | undefined): WebAssets {
+  return {
+    async read(path) {
+      const key = posix.normalize(`web/${path.replace(/^\/+/, '')}`);
+      if (!key.startsWith('web/')) return null;
+      const file = lookup(key);
+      return file ? new Uint8Array(file) : null;
+    },
+  };
 }
 
 /** Reads files under `dir`, refusing any path that resolves outside it. */

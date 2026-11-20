@@ -19,6 +19,7 @@ import { rateRoutes } from './routes/rates';
 import { fetchDollarRates } from './rates/dolarapi';
 import type { RatesFetcher } from './services/rates';
 import { systemRoutes, type NetworkDeps } from './routes/system';
+import { APP_ID } from './launcher';
 import { mountWebAssets, type WebAssets } from './web-assets';
 
 export interface AppDeps {
@@ -77,7 +78,7 @@ export function createApp({
   // Public routes first: Hono runs middleware and handlers in registration order.
   api.get('/health', (c) => {
     const { user_version } = db.prepare('PRAGMA user_version').get() as { user_version: bigint };
-    return c.json({ status: 'ok', schemaVersion: Number(user_version) });
+    return c.json({ status: 'ok', app: APP_ID, schemaVersion: Number(user_version) });
   });
   api.route('/auth', authRoutes({ db, now, isLoopbackRequest: net.isLoopbackRequest }));
 
