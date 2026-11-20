@@ -17,6 +17,7 @@
     "build:web": "vite build",
     "dev:web": "vite",
     "test:e2e": "npm run build:web && playwright test",
+    "build:windows": "node scripts/build-windows.mjs",
     "build:windows-trial": "node scripts/build-windows-trial.mjs"
   },
   "dependencies": {

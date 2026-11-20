@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Trial build for Windows (before the stage 12 .exe): bundled server + built frontend + the official
+// Fallback build for Windows if the single executable fails (§8.13): bundled server + built frontend + the official
 // portable node.exe + two .bat launchers, zipped. Run on any OS: `npm run build:windows-trial`.
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { extractNode, officialNodeArchive } from './lib/node-dist.mjs';
 
 const version = process.version; // the Node the app is developed and tested with (>= 26, node:sqlite)
 const out = join('dist', 'windows-trial');
@@ -20,19 +20,7 @@ run('npx', ['esbuild', 'src/server/main.ts', '--bundle', '--platform=node', '--f
 cpSync(join('dist', 'web'), join(app, 'app', 'web'), { recursive: true });
 
 // Official Windows build of the same Node version, checked against the published SHA-256.
-const zipName = `node-${version}-win-x64.zip`;
-const base = `https://nodejs.org/dist/${version}`;
-const [zip, sums] = await Promise.all([
-  fetch(`${base}/${zipName}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`Download failed: ${r.status}`)))),
-  fetch(`${base}/SHASUMS256.txt`).then((r) => r.text()),
-]);
-const expected = sums.split('\n').find((line) => line.endsWith(`  ${zipName}`))?.split(' ')[0];
-const actual = createHash('sha256').update(Buffer.from(zip)).digest('hex');
-if (!expected || expected !== actual) throw new Error(`Checksum mismatch for ${zipName}`);
-const zipPath = join(out, zipName);
-writeFileSync(zipPath, Buffer.from(zip));
-run('unzip', ['-q', '-j', zipPath, `node-${version}-win-x64/node.exe`, '-d', join(app, 'app')]);
-rmSync(zipPath);
+extractNode(await officialNodeArchive(version, 'win-x64', 'zip'), version, 'win-x64', join(app, 'app'));
 
 writeFileSync(
   join(app, 'Iniciar Financial Terminal.bat'),

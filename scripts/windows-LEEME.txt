@@ -1,0 +1,54 @@
+FINANCIAL TERMINAL PARA WINDOWS
+
+COMO INICIARLA
+1. Descomprimi la carpeta FinancialTerminal donde quieras (por ejemplo, en Documentos).
+   No la uses desde adentro del zip.
+2. Doble clic en FinancialTerminal.exe.
+   - Si Windows muestra "Windows protegio su PC": "Mas informacion" y despues "Ejecutar de todas formas".
+     Pasa solo la primera vez, porque el programa no esta firmado.
+   - Se abre una ventana negra y el navegador con la app.
+   - No cierres la ventana negra mientras uses la app. Para salir, cerrala.
+   - Si cerraste el navegador pero la ventana negra sigue abierta, doble clic en
+     FinancialTerminal.exe de nuevo: vuelve a abrir el navegador, no arranca otra copia.
+3. La primera vez la app pide crear un PIN.
+
+COMO ACTUALIZAR A UNA VERSION NUEVA
+1. Cerra la ventana negra.
+2. Borra la carpeta FinancialTerminal vieja (la del programa, no la de %APPDATA%).
+3. Descomprimi la carpeta nueva en el mismo lugar e iniciala como siempre.
+Tus datos en %APPDATA%\FinancialTerminal no se tocan: la version nueva los usa tal como estan.
+
+DONDE ESTAN TUS DATOS
+Tus datos estan en la carpeta %APPDATA%\FinancialTerminal (archivo financial-terminal.db),
+NO en esta carpeta. Para abrirla: tecla Windows + R, escribi %APPDATA%\FinancialTerminal y Enter.
+Borrar o reemplazar esta carpeta (por ejemplo, al instalar una version nueva) no borra tus datos.
+Al actualizar, la app guarda una copia antes de cambiar nada.
+
+COPIAS DE SEGURIDAD
+- Automaticas: todos los dias se guarda una copia en %APPDATA%\FinancialTerminal\backups
+  (se conservan las ultimas 30).
+- Recomendado: en Configuracion > Copias de seguridad elegi una carpeta de Google Drive u OneDrive,
+  asi la copia queda tambien en la nube si a la PC le pasa algo.
+- Copia a mano, con la app abierta: Configuracion > Copias de seguridad > "Hacer una copia ahora".
+- Copia a mano, sin la app: cerra la ventana negra y copia la carpeta %APPDATA%\FinancialTerminal
+  completa a un pendrive o a la nube. No copies el archivo con la app abierta.
+- Para volver a una copia, segui los pasos de "Restaurar una copia" mas abajo.
+
+RESTAURAR UNA COPIA
+1. Cerra la ventana negra.
+2. En %APPDATA%\FinancialTerminal renombra financial-terminal.db a financial-terminal.db.anterior
+   (y si existen, tambien financial-terminal.db-wal y financial-terminal.db-shm).
+3. Copia ahi la copia elegida (financial-terminal-backup-...db) y renombrala a financial-terminal.db.
+4. Inicia la app de nuevo.
+
+SI TE OLVIDAS EL PIN
+Cerra la ventana negra, doble clic en "Restablecer clave.cmd", escribi SI y volve a iniciar la app
+para crear uno nuevo. Tus datos no se tocan.
+
+DESDE EL CELULAR
+Configuracion > Acceso desde el celular. Windows va a preguntar si permitis el acceso a la red:
+elegi "Redes privadas".
+
+SI EL ANTIVIRUS SE QUEJA
+Como el programa no esta firmado, algun antivirus puede desconfiar. El archivo SHA256.txt tiene la
+huella de FinancialTerminal.exe; la persona que te lo mando puede confirmarte que coincide.

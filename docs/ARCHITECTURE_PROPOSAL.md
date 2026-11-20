@@ -1318,6 +1318,13 @@ La PC del usuario es **Windows**. Objetivo: un `.exe` que se ejecute sin instala
 
 **Riesgos:** SEA sigue en "active development" y puede cambiar entre versiones de Node; se fija la versión de Node usada para el build. Si SEA fallara en la práctica, la alternativa es distribuir `node.exe` portable más el bundle y un lanzador `.cmd` en un `.zip`, sin instalador.
 
+**Implementación (Etapa 12, 2026-11-20).** `npm run build:windows` genera `dist/windows/FinancialTerminal-<fecha>.zip` con `FinancialTerminal.exe`, `Restablecer clave.cmd` (pide escribir SI), `LEEME.txt` y `SHA256.txt`. Cambios respecto del plan:
+- **Se compila desde cualquier SO, sin runner de Windows.** El campo `executable` de la config de SEA apunta al `node.exe` oficial de Windows, así que la Mac genera el `.exe`. Code cache y snapshot quedan apagados porque solo sirven en la plataforma que compila. Si el arranque resulta lento en la PC del usuario, el CI en `windows-latest` sigue siendo la opción.
+- **El build usa el Node oficial de la máquina, no el instalado.** El Node de Homebrew viene sin soporte SEA ("Single executable application is disabled"). Los dos binarios oficiales se descargan de nodejs.org, se verifican contra `SHASUMS256.txt` y quedan cacheados en `dist/node-cache` (`scripts/lib/node-dist.mjs`).
+- **Cómo se prueba sin Windows.** `npm run build:windows -- --host` arma el mismo ejecutable para la máquina local, y `FT_E2E_EXECUTABLE=<ruta> npx playwright test` corre toda la suite E2E contra él. El frontend sale de los assets embebidos (`embeddedWebAssets`, claves `web/<ruta>`), no del disco.
+- **Comportamiento de app (solo dentro del ejecutable, `src/server/launcher.ts`):** abre el navegador con `rundll32 url.dll,FileProtocolHandler`, sin shell. Con `--no-browser` no lo abre. Un segundo doble clic reconoce la instancia abierta por `GET /api/health` (`app: "financial-terminal"`) y solo abre el navegador. Ante un error, la ventana espera Enter con un mensaje en español.
+- **Pendiente para después de la prueba:** la opción "Iniciar con Windows" (tiene que usar `--no-browser`), el ícono del `.exe` y el QR en Configuración. El zip con `node.exe` (`npm run build:windows-trial`) queda como alternativa si el `.exe` falla.
+
 ### 8.14 Idioma, inactividad configurable y restablecer contraseña (2026-11-12)
 
 **Interfaz en español** (Etapa 4 en adelante):
@@ -1355,7 +1362,10 @@ Ver `docs/user-requirements.md`. El usuario no usa inversiones y necesita pesos 
 | 7 | Pesos y dólares (ADR 0017): cuentas en USD, cotización oficial y MEP diaria (dolarapi.com) con carga manual y aviso de desactualización, compra/venta de dólares, patrimonio convertido que muestra la cotización usada | ✅ |
 | 8 | Objetivos: tres tipos, con o sin fecha, editables, color e ícono, cierre mensual; período anual (Módulo 03, ver §8.17) | ✅ |
 | 9 | Inicio con los 3 módulos, filtros y acciones rápidas, exportación CSV/XLSX (ver §8.18) | ✅ |
-| 10 | Simulador: interés compuesto, reinversión, aportes, tiempo hasta la meta, escenarios | |
+| 10 | Simulador: interés compuesto, reinversión, aportes, tiempo hasta la meta, escenarios (ver §8.19) | ✅ |
+| 11 | Backups automáticos a Drive/OneDrive | ✅ (adelantado el 2026-11-16, antes de la carga de datos reales) |
+| 12 | `.exe` para Windows (ver §8.13) | 🧪 en prueba en el Windows del usuario desde el 2026-11-20 |
+| Postergado | UI de plazos fijos (el motor ya existe), otras inversiones, ajuste por inflación | |
 
 El 2026-11-16 el usuario volvió al orden original: primero el Inicio y después el simulador (que sigue dentro de v1).
 
@@ -1364,9 +1374,6 @@ El 2026-11-16 el usuario volvió al orden original: primero el Inicio y después
 | Desde | Tarea | Por qué |
 |-------|-------|---------|
 | 2026-11-26 | Actualizar `hono` a ≥ 4.13.18 y `@hono/node-server` a ≥ 2.1.8, correr la suite completa y `npm audit` | Advisories moderados (GHSA-h7mg-cq63-vhpq y otros). Los arreglos salieron el 11 y 12/11 y la regla del proyecto pide versiones con al menos dos semanas. Mientras tanto, `session-bypass.test.ts` prueba que la sesión no se saltea (ver §8.18) |
-| 11 | Backups automáticos a Drive/OneDrive | ✅ (adelantado el 2026-11-16, antes de la carga de datos reales) |
-| 12 | `.exe` para Windows | |
-| Postergado | UI de plazos fijos (el motor ya existe), otras inversiones, ajuste por inflación | |
 
 **Postergado a después de v1:** reordenar metas arrastrando en PC (§8.12).
 
