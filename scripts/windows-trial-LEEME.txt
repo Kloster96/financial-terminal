@@ -1,8 +1,5 @@
 FINANCIAL TERMINAL - VERSION DE PRUEBA PARA WINDOWS
 
-Esta version de prueba todavia NO tiene el simulador (interes compuesto, escenarios):
-llega en la proxima version. Todo lo que cargues ahora se conserva al actualizar.
-
 COMO INICIARLA
 1. Descomprimi la carpeta FinancialTerminal donde quieras (por ejemplo, en Documentos).
    No la uses desde adentro del zip.
@@ -12,6 +9,12 @@ COMO INICIARLA
    - Se abre una ventana negra y, a los pocos segundos, el navegador.
    - No cierres la ventana negra mientras uses la app. Para salir, cerrala.
 3. La primera vez la app pide crear un PIN.
+
+COMO ACTUALIZAR A UNA VERSION NUEVA
+1. Cerra la ventana negra.
+2. Borra la carpeta FinancialTerminal vieja (la del programa, no la de %APPDATA%).
+3. Descomprimi la carpeta nueva en el mismo lugar e iniciala como siempre.
+Tus datos en %APPDATA%\FinancialTerminal no se tocan: la version nueva los usa tal como estan.
 
 DONDE ESTAN TUS DATOS
 Tus datos estan en la carpeta %APPDATA%\FinancialTerminal (archivo financial-terminal.db),
