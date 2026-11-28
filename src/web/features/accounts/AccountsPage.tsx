@@ -121,7 +121,7 @@ export function AccountsPage() {
                   {account.archived && ' · Archivada'}
                 </p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <span data-testid="account-balance" className="tabular font-mono text-base">
                   {formatMoney(account.balance, account.currency as CurrencyCode)}
                 </span>

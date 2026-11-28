@@ -230,7 +230,7 @@ export function PendingPage() {
                   {item.origin && ` · ${item.origin}`}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className={`tabular font-mono ${KIND[item.kind].className}`}>{formatMoney(item.amount, item.currency as CurrencyCode)}</span>
                 {item.status === 'pending' && (
                   <>
