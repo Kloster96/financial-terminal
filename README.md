@@ -2,7 +2,7 @@
 
 Aplicación **local y monousuario** para administrar un patrimonio personal: cuentas, movimientos, plazos fijos, dinero pendiente, objetivos y evolución anual. Corre en la PC del usuario y se puede abrir desde el celular por la WiFi de la casa. La precisión matemática y la integridad de los datos están por encima de todo.
 
-> **Estado:** v1 en prueba con su primer usuario real, en Windows. Incluye cuentas y movimientos, dinero pendiente, pesos y dólares con cotización diaria, objetivos, evolución anual, Inicio con filtros y exportación a CSV/XLSX, simulador de interés compuesto, copias de seguridad automáticas y un `.exe` para Windows.
+> **Estado:** v1 en uso por su primer usuario real, en Windows. Incluye cuentas y movimientos, dinero pendiente, pesos y dólares con cotización diaria, objetivos, evolución anual, Inicio con filtros y exportación a CSV/XLSX, simulador de interés compuesto, copias de seguridad automáticas y un `.exe` para Windows.
 
 <p align="center">
   <img src="docs/screenshots/inicio-desktop.png" alt="Inicio en la PC: patrimonio global, ingresos y gastos del mes, metas patrimoniales y secundarias" width="100%">

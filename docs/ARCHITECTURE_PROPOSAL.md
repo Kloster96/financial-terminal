@@ -1364,7 +1364,7 @@ Ver `docs/user-requirements.md`. El usuario no usa inversiones y necesita pesos 
 | 9 | Inicio con los 3 módulos, filtros y acciones rápidas, exportación CSV/XLSX (ver §8.18) | ✅ |
 | 10 | Simulador: interés compuesto, reinversión, aportes, tiempo hasta la meta, escenarios (ver §8.19) | ✅ |
 | 11 | Backups automáticos a Drive/OneDrive | ✅ (adelantado el 2026-11-16, antes de la carga de datos reales) |
-| 12 | `.exe` para Windows (ver §8.13) | 🧪 en prueba en el Windows del usuario desde el 2026-11-20 |
+| 12 | `.exe` para Windows (ver §8.13) | ✅ (probado por el usuario en su Windows, 2026-11-28) |
 | Postergado | UI de plazos fijos (el motor ya existe), otras inversiones, ajuste por inflación | |
 
 El 2026-11-16 el usuario volvió al orden original: primero el Inicio y después el simulador (que sigue dentro de v1).
