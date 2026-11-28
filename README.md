@@ -37,6 +37,13 @@ Aplicación **local y monousuario** para administrar un patrimonio personal: cue
 
 Todas las decisiones: [`docs/adr/`](docs/adr/README.md) · Arquitectura vigente: [`docs/ARCHITECTURE_PROPOSAL.md` §8](docs/ARCHITECTURE_PROPOSAL.md#8-arquitectura-local-monousuario-2026-11-12--vigente)
 
+## Cómo se desarrolló
+
+- **Requisitos de un usuario real.** La app se hizo para una persona concreta. Una entrevista con ella cambió el plan: quedaron afuera las inversiones, que no usa, y pasaron al frente los dólares y el simulador ([`docs/user-requirements.md`](docs/user-requirements.md)).
+- **Primero las decisiones, después el código.** Cada decisión de arquitectura quedó registrada en un ADR con sus alternativas y consecuencias. Cuando el proyecto pasó de la nube (Supabase) a una app local, el cambio quedó documentado y no se borró la historia.
+- **Desarrollo asistido por IA, con reglas.** Implementé con Claude Code bajo reglas explícitas del proyecto ([`CLAUDE.md`](CLAUDE.md)): capas que ESLint hace cumplir, cero punto flotante para el dinero, historial inmutable y TDD estricto (el test que falla va primero). Cada etapa cerró con revisiones independientes del código, y sus hallazgos se corrigieron con tests.
+- **Entregas por etapas** con commits convencionales y una unidad de trabajo por commit. Cada etapa terminó probada con el usuario o con E2E.
+
 ## Stack
 
 TypeScript (strict) · Node 26 LTS · Hono · `node:sqlite` · React · Vite · Tailwind · TanStack Router/Query · Zod · decimal.js · Vitest · Playwright
